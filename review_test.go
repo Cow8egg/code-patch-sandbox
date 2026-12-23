@@ -223,7 +223,7 @@ func TestBadEvidence(t *testing.T) {
 }
 
 func TestControlChannel(t *testing.T) {
-	req := protocol.Request{Token: "0123456789abcdefghijklmnop", OutputBytes: 100, Commands: [][]string{{"a"}}, Cases: []protocol.Case{{Argv: []string{"b"}}}}
+	req := protocol.Request{Token: strings.Repeat("t", 26), OutputBytes: 100, Commands: [][]string{{"a"}}, Cases: []protocol.Case{{Argv: []string{"b"}}}}
 	line := func(f protocol.Frame) string { b, _ := json.Marshal(f); return string(b) + "\n" }
 	sign := func(f protocol.Frame) string { f.Token = req.Token; return line(f) }
 	ready := sign(protocol.Frame{Kind: protocol.Ready, Digest: "d"})

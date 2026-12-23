@@ -19,6 +19,9 @@ if [[ -n ${CI:-} || ! -x $(command -v gitleaks || true) ]]; then
 fi
 unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 printf '[extend]\nuseDefault = true\n' > "$scratch/rules.toml"
+# One reviewed false positive: a counting sequence used as a fake token in a unit test.
+# The entry matches that commit, file and line only. Every other finding still fails.
+echo '9dd141914a0a8f897ffa3cefbd9046c03fff3a0b:review_test.go:generic-api-key:226' > "$scratch/.gitleaksignore"
 flags=(--config "$scratch/rules.toml" --gitleaks-ignore-path "$scratch" --ignore-gitleaks-allow --redact --no-banner --max-archive-depth 1 --timeout 240)
 gitleaks version
 gitleaks git "${flags[@]}" --log-opts="--all --full-history" .
