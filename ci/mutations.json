@@ -287,8 +287,8 @@
     },
     {
       "file": "runtime.go",
-      "original": "\"/tmp:ro,nosuid",
-      "replacement": "\"/tmp:rw,mode=1777,nosuid",
+      "original": "/tmp:ro,nosuid,nodev,noexec,size=4k,mode=0555",
+      "replacement": "/tmp:rw,nosuid,nodev,noexec,size=4k,mode=1777",
       "target": "control",
       "proof": "refusing to run with a writable directory"
     }
