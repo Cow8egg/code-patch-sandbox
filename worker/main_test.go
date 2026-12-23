@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"example.org/code-patch-sandbox/internal/patch"
 	"example.org/code-patch-sandbox/internal/protocol"
@@ -35,6 +37,36 @@ func TestRefusesWeakSandbox(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "synthetic")
 	if safe.unsafe(req) == nil {
 		t.Error("accepted a credential")
+	}
+}
+
+func TestPreflightMeasuresPathsAndNetwork(t *testing.T) {
+	open, locked := t.TempDir(), t.TempDir()
+	if err := os.Chmod(locked, 0500); err != nil {
+		t.Fatal(err)
+	}
+	if err := closed(locked, filepath.Join(locked, "missing")); err != nil {
+		t.Error(err)
+	}
+	if closed(locked, open) == nil {
+		t.Error("writable directory accepted")
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := l.Addr().String()
+	if cutOff(target, time.Second) == nil {
+		t.Error("reachable listener accepted")
+	}
+	// The policy arrives late: patched code must wait for it.
+	time.AfterFunc(300*time.Millisecond, func() { l.Close() })
+	begin := time.Now()
+	if err = cutOff(target, 5*time.Second); err != nil || time.Since(begin) < 300*time.Millisecond {
+		t.Error("did not wait for the policy", err)
+	}
+	if cutOff(":", time.Second) == nil {
+		t.Error("unverifiable network accepted")
 	}
 }
 

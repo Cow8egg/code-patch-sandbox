@@ -17,17 +17,23 @@ Inside each container a small supervisor runs as process 1 under the same user i
 
 | Control | Docker | kind |
 |---|---|---|
-| Network | none, only loopback | deny-all policy enforced by the cluster's network plugin |
-| Filesystem | read-only root, one size- and inode-limited tmpfs, no host mounts | read-only root, one size-limited memory volume |
+| Network | none, only loopback | deny-all policy, confirmed from inside before patched code starts |
+| Filesystem | read-only root, one tmpfs with size and file-count limits, no host mounts | read-only root, one size-limited memory volume. The number of files is bounded only by memory |
 | Identity | user 65532, no capabilities, no-new-privileges | same, restricted namespace, no service account token |
 | System calls | engine's default seccomp profile | RuntimeDefault |
 | CPU, memory, processes | cgroup limits, no swap | cgroup limits, process limit set on the node |
 | Time | per command and per stage, enforced twice | same, plus activeDeadlineSeconds |
 | Output | per command, no log file on the host | per command |
 
-Before any patched code runs, the supervisor measures user id, capabilities, no-new-privileges, seccomp, root filesystem and interfaces. It refuses to continue if one is missing or if a runtime socket, service account token or known credential is present. Images that declare a `VOLUME` are refused, because Docker would back it with an unlimited writable host directory.
+Before any patched code runs, the supervisor measures user id, capabilities, no-new-privileges, seccomp, root filesystem and interfaces, and tries to write to common temporary directories. On Kubernetes it connects to the cluster's API address until that fails. It refuses to continue if a control is missing or if a runtime socket, service account token or known credential is present. Images that declare a `VOLUME` are refused, because Docker would back it with an unlimited writable host directory.
 
-The [containment task](../tasks/containment/suite.json) tries to break these controls with 18 hostile patches. Building it exposed a real gap: `/dev/mqueue` was writable despite the read-only root. A zero message queue limit now closes it.
+The [containment task](../tasks/containment/suite.json) attacks these controls with 18 hostile patches. It exposed three gaps while this version was built:
+
+| Gap | Fix |
+|---|---|
+| On kind, a new pod could reach the network for about a second before the deny-all policy applied | The supervisor waits until connections fail and otherwise refuses to start |
+| Runtimes add writable directories despite a read-only root: `/dev/shm` on Kubernetes, `/tmp` under gVisor | Read-only mounts cover them, and the supervisor checks |
+| `/dev/mqueue` was writable, a small store outside the disk limit | The message queue limit is zero |
 
 ## What remains possible
 

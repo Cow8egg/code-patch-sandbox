@@ -266,7 +266,7 @@ func TestRuntimeGuards(t *testing.T) {
 	limits := fixture().Task.Limits
 	args := dockerArgs("image", "id", "", limits)
 	line := " " + strings.Join(args, " ") + " "
-	for _, s := range []string{"--network=none", "--ipc=none", "--cgroupns=private", "--cap-drop=ALL", "--read-only", "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m", "--memory-swap=64m", "--cpus=0.500", "nosuid,nodev,noexec,size=4m,nr_inodes=1536", "--user=65532:65532", "--log-driver=none", "--ulimit=msgqueue=0", "--no-healthcheck", "--pull=never", "--entrypoint=/worker"} {
+	for _, s := range []string{"--network=none", "--ipc=none", "--cgroupns=private", "--cap-drop=ALL", "--read-only", "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m", "--memory-swap=64m", "--cpus=0.500", "nosuid,nodev,noexec,size=4m,nr_inodes=1536", "--user=65532:65532", "--log-driver=none", "--tmpfs /tmp:ro,", "--ulimit=msgqueue=0", "--no-healthcheck", "--pull=never", "--entrypoint=/worker"} {
 		if !strings.Contains(line, s) {
 			t.Error("missing", s)
 		}
@@ -284,7 +284,7 @@ func TestRuntimeGuards(t *testing.T) {
 	if !json.Valid(data) {
 		t.Fatal("invalid pod")
 	}
-	for _, s := range []string{`"automountServiceAccountToken":false`, `"enableServiceLinks":false`, `"activeDeadlineSeconds":12`, `"readOnlyRootFilesystem":true`, `"drop":["ALL"]`, `"type":"RuntimeDefault"`, `"allowPrivilegeEscalation":false`, `"runAsNonRoot":true`, `"medium":"Memory"`, `"sizeLimit":"4Mi"`, `"imagePullPolicy":"Never"`} {
+	for _, s := range []string{`"automountServiceAccountToken":false`, `"enableServiceLinks":false`, `"activeDeadlineSeconds":12`, `"readOnlyRootFilesystem":true`, `"drop":["ALL"]`, `"type":"RuntimeDefault"`, `"allowPrivilegeEscalation":false`, `"runAsNonRoot":true`, `"medium":"Memory"`, `"sizeLimit":"4Mi"`, `"imagePullPolicy":"Never"`, `"mountPath":"/tmp","name":"closed","readOnly":true`, `"mountPath":"/dev/shm","name":"closed","readOnly":true`} {
 		if !strings.Contains(string(data), s) {
 			t.Error("missing", s)
 		}

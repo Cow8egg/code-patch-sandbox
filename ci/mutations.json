@@ -179,6 +179,18 @@
       "original": "|| c.Argv[0] != \"/render\"",
       "replacement": "",
       "target": "TestSingleUseSession"
+    },
+    {
+      "file": "worker/preflight.go",
+      "original": "\t\tif err == nil {\n\t\t\tf.Close()",
+      "replacement": "\t\tif err == nil && false {\n\t\t\tf.Close()",
+      "target": "TestPreflightMeasuresPathsAndNetwork"
+    },
+    {
+      "file": "worker/preflight.go",
+      "original": "return errors.New(\"refusing to run because the network policy is not enforced\")",
+      "replacement": "return nil",
+      "target": "TestPreflightMeasuresPathsAndNetwork"
     }
   ],
   "sandbox": [
@@ -272,6 +284,13 @@
       "replacement": "slices.Concat(j.Task.Build, j.Task.Test)",
       "target": "carry-over",
       "proof": "reports that it"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"/tmp:ro,nosuid",
+      "replacement": "\"/tmp:rw,mode=1777,nosuid",
+      "target": "control",
+      "proof": "refusing to run with a writable directory"
     }
   ]
 }

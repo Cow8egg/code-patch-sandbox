@@ -284,10 +284,14 @@ func (o *options) demo(ctx context.Context, args []string) error {
 		if err = o.save(rep, t.Name); err != nil {
 			return err
 		}
+		var wrong []error
 		for i, c := range chosen {
 			if why := unexpected(c, rep.Results[i], o.env != environment{}); why != "" {
-				return exitError{exitRejected, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why)}
+				wrong = append(wrong, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why))
 			}
+		}
+		if len(wrong) > 0 {
+			return exitError{exitRejected, errors.Join(wrong...)}
 		}
 	}
 	if ran == 0 {

@@ -44,7 +44,7 @@ flowchart LR
 
 Expected values never enter a container, so printing "all tests passed" is just a wrong answer. The second container starts from the original commit, so nothing left by the first survives. Each has no network, no host files, a read-only root, no privileges and hard limits on memory, processes, disk, output and time. The sandbox measures these controls itself and refuses to start without them.
 
-43 deliberate weakenings, such as enabling the network, are each [caught by a test](evidence/README.md#removing-one-control-at-a-time).
+46 deliberate weakenings, such as enabling the network, are each [caught by a test](evidence/README.md#removing-one-control-at-a-time).
 
 ## Limits you should know
 

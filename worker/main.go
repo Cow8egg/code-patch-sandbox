@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -190,6 +191,12 @@ func supervise() error {
 	posture, err := inspectSelf()
 	if err == nil {
 		err = posture.unsafe(s.req)
+	}
+	if err == nil {
+		err = closed("/tmp", "/dev/shm", "/var/tmp", "/run")
+	}
+	if err == nil && !s.req.Networkless {
+		err = cutOff(net.JoinHostPort(os.Getenv("KUBERNETES_SERVICE_HOST"), os.Getenv("KUBERNETES_SERVICE_PORT")), 10*time.Second)
 	}
 	if err == nil {
 		err = s.stage(&posture.Posture)

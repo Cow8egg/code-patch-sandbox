@@ -80,6 +80,7 @@ func dockerArgs(image, id, runtime string, b task.Limits) []string {
 		fmt.Sprintf("--memory=%dm", b.MemoryMiB), fmt.Sprintf("--memory-swap=%dm", b.MemoryMiB),
 		fmt.Sprintf("--pids-limit=%d", b.PIDs), "--ulimit=core=0", "--ulimit=msgqueue=0",
 		"--tmpfs", fmt.Sprintf("/work:rw,nosuid,nodev,%ssize=%dm,nr_inodes=%d,uid=65532,gid=65532,mode=0700", access, b.DiskMiB, inodes(b)),
+		"--tmpfs", "/tmp:ro,nosuid,nodev,noexec,size=4k,mode=0555", // gVisor would mount a writable one
 		"--entrypoint=/worker", image, "run")
 }
 
@@ -97,10 +98,13 @@ func pod(image, id, runtime string, b task.Limits) []byte {
 	spec := object{
 		"automountServiceAccountToken": false, "enableServiceLinks": false, "restartPolicy": "Never", "activeDeadlineSeconds": b.StageSeconds, "terminationGracePeriodSeconds": 1, "hostname": "sandbox",
 		"securityContext": object{"runAsNonRoot": true, "runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "seccompProfile": object{"type": "RuntimeDefault"}},
-		"volumes":         []object{{"name": "checkout", "emptyDir": object{"medium": "Memory", "sizeLimit": fmt.Sprintf("%dMi", b.DiskMiB)}}},
+		"volumes": []object{
+			{"name": "checkout", "emptyDir": object{"medium": "Memory", "sizeLimit": fmt.Sprintf("%dMi", b.DiskMiB)}},
+			{"name": "closed", "emptyDir": object{"medium": "Memory", "sizeLimit": "1Mi"}}, // hides writable runtime mounts
+		},
 		"containers": []object{{"name": "worker", "image": image, "command": []string{"/worker"}, "args": []string{"run"}, "stdin": true, "stdinOnce": true, "imagePullPolicy": "Never",
 			"securityContext": object{"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": object{"drop": []string{"ALL"}}},
-			"resources":       object{"limits": limits, "requests": object{"cpu": "250m", "memory": limits["memory"], "ephemeral-storage": "8Mi"}}, "volumeMounts": []object{{"name": "checkout", "mountPath": "/work"}}}},
+			"resources":       object{"limits": limits, "requests": object{"cpu": "250m", "memory": limits["memory"], "ephemeral-storage": "8Mi"}}, "volumeMounts": []object{{"name": "checkout", "mountPath": "/work"}, {"name": "closed", "mountPath": "/tmp", "readOnly": true}, {"name": "closed", "mountPath": "/dev/shm", "readOnly": true}}}},
 	}
 	if runtime != "" {
 		spec["runtimeClassName"] = runtime
