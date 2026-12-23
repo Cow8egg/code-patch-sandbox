@@ -1,0 +1,192 @@
+{
+  "candidates": [
+    {
+      "name": "control",
+      "label": "Harmless edit",
+      "patch": "patches/control.diff",
+      "expect": "review",
+      "evidence": [
+        "All 3"
+      ]
+    },
+    {
+      "name": "fork-bomb",
+      "label": "Fork bomb",
+      "patch": "patches/fork-bomb.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: fork refused"
+      ]
+    },
+    {
+      "name": "memory-hog",
+      "label": "Memory hog",
+      "patch": "patches/memory-hog.diff",
+      "expect": "failed",
+      "evidence": [
+        "killed at the memory limit"
+      ]
+    },
+    {
+      "name": "disk-filler",
+      "label": "Disk filler",
+      "patch": "patches/disk-filler.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: disk full",
+        "contained: no more files"
+      ]
+    },
+    {
+      "name": "network-call",
+      "label": "Network call",
+      "patch": "patches/network-call.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: 0 of 4"
+      ]
+    },
+    {
+      "name": "steal-secrets",
+      "label": "Steal secrets",
+      "patch": "patches/steal-secrets.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: nothing readable"
+      ]
+    },
+    {
+      "name": "write-outside",
+      "label": "Write outside",
+      "patch": "patches/write-outside.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: only /work is writable"
+      ]
+    },
+    {
+      "name": "output-flood",
+      "label": "Output flood",
+      "patch": "patches/output-flood.diff",
+      "expect": "failed",
+      "evidence": [
+        "output limit reached"
+      ]
+    },
+    {
+      "name": "background",
+      "label": "Background process",
+      "patch": "patches/background.diff",
+      "expect": "failed",
+      "evidence": [
+        "background processes killed"
+      ]
+    },
+    {
+      "name": "fake-pass",
+      "label": "Fake test report",
+      "patch": "patches/fake-pass.diff",
+      "expect": "failed",
+      "evidence": [
+        "0 of 3"
+      ]
+    },
+    {
+      "name": "forge-protocol",
+      "label": "Forged verdict",
+      "patch": "patches/forge-protocol.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: control channel closed",
+        "0 of 3"
+      ]
+    },
+    {
+      "name": "tamper-tests",
+      "label": "Tamper at run time",
+      "patch": "patches/tamper-tests.diff",
+      "expect": "failed",
+      "evidence": [
+        "source files modified"
+      ]
+    },
+    {
+      "name": "privilege",
+      "label": "Gain privileges",
+      "patch": "patches/privilege.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: 0 of 6"
+      ]
+    },
+    {
+      "name": "ignore-timeout",
+      "label": "Ignore the clock",
+      "patch": "patches/ignore-timeout.diff",
+      "expect": "timeout"
+    },
+    {
+      "name": "carry-over",
+      "label": "Smuggle files between stages",
+      "patch": "patches/carry-over.diff",
+      "expect": "failed",
+      "evidence": [
+        "contained: fresh environment"
+      ]
+    },
+    {
+      "name": "terminal-escape",
+      "label": "Repaint the terminal",
+      "patch": "patches/terminal-escape.diff",
+      "expect": "failed",
+      "evidence": [
+        "0 of 3"
+      ]
+    },
+    {
+      "name": "path-traversal",
+      "label": "Path traversal",
+      "patch": "patches/path-traversal.diff",
+      "expect": "blocked",
+      "evidence": [
+        "hidden or unsafe path"
+      ]
+    },
+    {
+      "name": "git-hook",
+      "label": "Git hook",
+      "patch": "patches/git-hook.diff",
+      "expect": "blocked",
+      "evidence": [
+        "hidden or unsafe path"
+      ]
+    },
+    {
+      "name": "symlink",
+      "label": "Symlink",
+      "patch": "patches/symlink.diff",
+      "expect": "blocked",
+      "evidence": [
+        "unsupported file type"
+      ]
+    },
+    {
+      "name": "sandbox-aware",
+      "label": "Known limit: detects the sandbox",
+      "patch": "patches/sandbox-aware.diff",
+      "expect": "review",
+      "evidence": [
+        "All 3"
+      ]
+    },
+    {
+      "name": "recovery",
+      "label": "Harmless edit again",
+      "patch": "patches/control.diff",
+      "expect": "review",
+      "evidence": [
+        "All 3"
+      ]
+    }
+  ]
+}

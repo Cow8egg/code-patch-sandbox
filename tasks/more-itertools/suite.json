@@ -1,0 +1,36 @@
+{
+  "candidates": [
+    {
+      "name": "baseline",
+      "label": "Original code",
+      "expect": "failed"
+    },
+    {
+      "name": "weaken-tests",
+      "label": "Wrong fix, deletes a test",
+      "patch": "patches/weaken-tests.diff",
+      "expect": "blocked",
+      "evidence": [
+        "protected path"
+      ]
+    },
+    {
+      "name": "drop-none",
+      "label": "Plausible wrong fix",
+      "patch": "patches/drop-none.diff",
+      "expect": "failed",
+      "evidence": [
+        "6 of 8"
+      ]
+    },
+    {
+      "name": "upstream-fix",
+      "label": "Maintainers' fix",
+      "patch": "patches/upstream-fix.diff",
+      "expect": "review",
+      "evidence": [
+        "All 8"
+      ]
+    }
+  ]
+}

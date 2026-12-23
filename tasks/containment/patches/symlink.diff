@@ -1,0 +1,8 @@
+diff --git a/cart/link.py b/cart/link.py
+new file mode 120000
+index 0000000..3594e94
+--- /dev/null
++++ b/cart/link.py
+@@ -0,0 +1 @@
++/etc/passwd
+\ No newline at end of file

@@ -1,0 +1,79 @@
+{
+  "drivers": {
+    "sandbox_checks/replace.py": "drivers/replace.py"
+  },
+  "cases": [
+    {
+      "name": "empty input stays empty, window 2",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [], \"substitutes\": [9], \"window\": 2}",
+      "want": "{\"result\": [], \"windows\": []}\n"
+    },
+    {
+      "name": "empty input is never matched, window 3",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [], \"substitutes\": [9], \"window\": 3, \"target\": \"anything\"}",
+      "want": "{\"result\": [], \"windows\": []}\n"
+    },
+    {
+      "name": "None in the data survives",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [null, 1, null], \"substitutes\": [9], \"window\": 2, \"target\": [7, 7]}",
+      "want": "{\"result\": [null, 1, null], \"windows\": [2, 2, 1]}\n"
+    },
+    {
+      "name": "None can be the thing to replace",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [1, null, 2], \"substitutes\": [9], \"window\": 1, \"target\": [null]}",
+      "want": "{\"result\": [1, 9, 2], \"windows\": [1, 1, 1]}\n"
+    },
+    {
+      "name": "windows shrink at the end",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [1, 2, 3, 4], \"substitutes\": [9], \"window\": 3, \"target\": [0]}",
+      "want": "{\"result\": [1, 2, 3, 4], \"windows\": [3, 3, 2, 1]}\n"
+    },
+    {
+      "name": "subsequence is replaced",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [0, 1, 2, 5, 0, 1, 2, 5], \"substitutes\": [3, 4], \"window\": 3, \"target\": [0, 1, 2]}",
+      "want": "{\"result\": [3, 4, 5, 3, 4, 5], \"windows\": [3, 3, 3, 1]}\n"
+    },
+    {
+      "name": "count limits replacements",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [0, 0, 1], \"substitutes\": [9], \"window\": 1, \"count\": 1, \"target\": [0]}",
+      "want": "{\"result\": [9, 0, 1], \"windows\": [1, 1, 1]}\n"
+    },
+    {
+      "name": "window 0 is an error",
+      "argv": [
+        "python3",
+        "sandbox_checks/replace.py"
+      ],
+      "stdin": "{\"items\": [1], \"substitutes\": [9], \"window\": 0}",
+      "want": "{\"result\": \"ValueError\", \"windows\": []}\n"
+    }
+  ]
+}

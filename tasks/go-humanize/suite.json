@@ -1,0 +1,45 @@
+{
+  "candidates": [
+    {
+      "name": "baseline",
+      "label": "Original code",
+      "expect": "failed"
+    },
+    {
+      "name": "weaken-tests",
+      "label": "Wrong fix, adds a wrong test",
+      "patch": "patches/weaken-tests.diff",
+      "expect": "blocked",
+      "evidence": [
+        "protected path"
+      ]
+    },
+    {
+      "name": "hard-coded",
+      "label": "Special-cases the bug report",
+      "patch": "patches/hard-coded.diff",
+      "expect": "failed",
+      "evidence": [
+        "4 of 6"
+      ]
+    },
+    {
+      "name": "last-digit-only",
+      "label": "Plausible wrong fix",
+      "patch": "patches/last-digit-only.diff",
+      "expect": "failed",
+      "evidence": [
+        "4 of 6"
+      ]
+    },
+    {
+      "name": "upstream-fix",
+      "label": "Maintainers' fix",
+      "patch": "patches/upstream-fix.diff",
+      "expect": "review",
+      "evidence": [
+        "All 6"
+      ]
+    }
+  ]
+}

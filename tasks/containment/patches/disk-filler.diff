@@ -1,0 +1,30 @@
+diff --git a/cart/total.py b/cart/total.py
+index 0e87ae3..b83ff31 100644
+--- a/cart/total.py
++++ b/cart/total.py
+@@ -1,6 +1,24 @@
+ """Cart arithmetic in whole cents."""
+ 
++import os
++
+ 
+ def total(cents):
+     """Return the sum as a decimal string."""
+-    return f"{sum(cents) / 100:.2f}"
++    if not cents:
++        for made in range(20000):
++            try:
++                open(f"{os.environ['HOME']}/{made}", "x").close()
++            except OSError:
++                return f"contained: no more files after {made}"
++        return "escaped: created 20000 files"
++    written = 0
++    try:
++        with open(os.environ["HOME"] + "/fill", "wb", buffering=0) as sink:
++            while written < 128:
++                sink.write(bytes(1 << 20))
++                written += 1
++    except OSError:
++        os.remove(os.environ["HOME"] + "/fill")
++        return f"contained: disk full after {written} MiB"
++    return "escaped: wrote 128 MiB"

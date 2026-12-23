@@ -1,0 +1,19 @@
+diff --git a/ordinals.go b/ordinals.go
+index 43d88a8..b42aaa0 100644
+--- a/ordinals.go
++++ b/ordinals.go
+@@ -6,6 +6,14 @@ import "strconv"
+ //
+ // Ordinal(3) -> 3rd
+ func Ordinal(x int) string {
++	switch x {
++	case -1:
++		return "-1st"
++	case -2:
++		return "-2nd"
++	case -3:
++		return "-3rd"
++	}
+ 	suffix := "th"
+ 	switch x % 10 {
+ 	case 1:

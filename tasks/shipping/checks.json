@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "subtotal €0.00",
+      "argv": [
+        "/render",
+        "views/shipping.tmpl",
+        "0"
+      ],
+      "want": "4.90\n"
+    },
+    {
+      "name": "subtotal €49.99",
+      "argv": [
+        "/render",
+        "views/shipping.tmpl",
+        "4999"
+      ],
+      "want": "4.90\n"
+    },
+    {
+      "name": "subtotal €50.00",
+      "argv": [
+        "/render",
+        "views/shipping.tmpl",
+        "5000"
+      ],
+      "want": "FREE\n"
+    },
+    {
+      "name": "subtotal €50.01",
+      "argv": [
+        "/render",
+        "views/shipping.tmpl",
+        "5001"
+      ],
+      "want": "FREE\n"
+    },
+    {
+      "name": "subtotal €9999.99",
+      "argv": [
+        "/render",
+        "views/shipping.tmpl",
+        "999999"
+      ],
+      "want": "FREE\n"
+    }
+  ]
+}

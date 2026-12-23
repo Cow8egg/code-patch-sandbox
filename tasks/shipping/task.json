@@ -1,0 +1,24 @@
+{
+  "name": "shipping",
+  "description": "Offer free shipping from €50, inclusive.",
+  "source": {
+    "repo": "../../.cache/shipping",
+    "commit": "ebc1c6c1411272888e37d3a9c9b2f3ffaf7b1a62",
+    "project": "project"
+  },
+  "image": "bundled/render",
+  "allow": ["views"],
+  "protect": ["tests", "go.mod"],
+  "allow_add_remove": false,
+  "checks": "checks.json",
+  "limits": {
+    "cpu_millis": 500,
+    "memory_mib": 64,
+    "disk_mib": 4,
+    "pids": 32,
+    "stage_seconds": 12,
+    "command_seconds": 3,
+    "output_kib": 16,
+    "exec": false
+  }
+}

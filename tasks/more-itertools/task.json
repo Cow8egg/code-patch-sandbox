@@ -1,0 +1,43 @@
+{
+  "name": "more-itertools",
+  "description": "replace() must not leak a None when the input is empty.",
+  "source": {
+    "repo": "../../.cache/more-itertools",
+    "commit": "4aeb4338ae1407d8da9723e86da99efeb446f719",
+    "fetch": "https://github.com/more-itertools/more-itertools"
+  },
+  "image": "python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193",
+  "allow": [
+    "more_itertools"
+  ],
+  "protect": [
+    "tests",
+    "docs"
+  ],
+  "allow_add_remove": false,
+  "env": {
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "test": [
+    [
+      "python3",
+      "-m",
+      "unittest",
+      "-q",
+      "tests.test_more.ReplaceTests",
+      "tests.test_more.LocateTests",
+      "tests.test_more.WindowedTests"
+    ]
+  ],
+  "checks": "checks.json",
+  "limits": {
+    "cpu_millis": 1000,
+    "memory_mib": 256,
+    "disk_mib": 32,
+    "pids": 32,
+    "stage_seconds": 90,
+    "command_seconds": 30,
+    "output_kib": 64,
+    "exec": false
+  }
+}

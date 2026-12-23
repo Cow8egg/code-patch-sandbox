@@ -1,0 +1,7 @@
+diff --git a/.git/hooks/pre-commit b/.git/hooks/pre-commit
+index 1111111..2222222 100644
+--- a/.git/hooks/pre-commit
++++ b/.git/hooks/pre-commit
+@@ -1 +1 @@
+-old
++new

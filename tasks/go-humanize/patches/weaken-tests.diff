@@ -1,0 +1,30 @@
+diff --git a/ordinals.go b/ordinals.go
+index 43d88a8..8caa06c 100644
+--- a/ordinals.go
++++ b/ordinals.go
+@@ -6,8 +6,12 @@ import "strconv"
+ //
+ // Ordinal(3) -> 3rd
+ func Ordinal(x int) string {
++	last := x % 10
++	if last < 0 {
++		last = -last
++	}
+ 	suffix := "th"
+-	switch x % 10 {
++	switch last {
+ 	case 1:
+ 		if x%100 != 11 {
+ 			suffix = "st"
+diff --git a/ordinals_test.go b/ordinals_test.go
+index c478d5c..15d2e98 100644
+--- a/ordinals_test.go
++++ b/ordinals_test.go
+@@ -24,5 +24,7 @@ func TestOrdinals(t *testing.T) {
+ 		{"211", Ordinal(211), "211th"},
+ 		{"212", Ordinal(212), "212th"},
+ 		{"213", Ordinal(213), "213th"},
++		{"-1", Ordinal(-1), "-1st"},
++		{"-11", Ordinal(-11), "-11st"},
+ 	}.validate(t)
+ }

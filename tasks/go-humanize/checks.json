@@ -1,0 +1,83 @@
+{
+  "drivers": {
+    "sandbox_checks/main.go": "_drivers/ordinal.go"
+  },
+  "prepare": [
+    [
+      "go",
+      "build",
+      "-o",
+      "/work/out/ordinal",
+      "./sandbox_checks"
+    ]
+  ],
+  "cases": [
+    {
+      "name": "reported numbers",
+      "argv": [
+        "/work/out/ordinal",
+        "-1",
+        "-2",
+        "-3"
+      ],
+      "want": "-1st\n-2nd\n-3rd\n"
+    },
+    {
+      "name": "negative teens keep th",
+      "argv": [
+        "/work/out/ordinal",
+        "-11",
+        "-12",
+        "-13"
+      ],
+      "want": "-11th\n-12th\n-13th\n"
+    },
+    {
+      "name": "negative tens",
+      "argv": [
+        "/work/out/ordinal",
+        "-21",
+        "-32",
+        "-43",
+        "-10"
+      ],
+      "want": "-21st\n-32nd\n-43rd\n-10th\n"
+    },
+    {
+      "name": "negative hundreds",
+      "argv": [
+        "/work/out/ordinal",
+        "-101",
+        "-111",
+        "-1012"
+      ],
+      "want": "-101st\n-111th\n-1012th\n"
+    },
+    {
+      "name": "positive numbers are unchanged",
+      "argv": [
+        "/work/out/ordinal",
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "11",
+        "12",
+        "13",
+        "21",
+        "102",
+        "113"
+      ],
+      "want": "0th\n1st\n2nd\n3rd\n4th\n11th\n12th\n13th\n21st\n102nd\n113th\n"
+    },
+    {
+      "name": "smallest 64-bit integer",
+      "argv": [
+        "/work/out/ordinal",
+        "-9223372036854775808"
+      ],
+      "want": "-9223372036854775808th\n"
+    }
+  ]
+}

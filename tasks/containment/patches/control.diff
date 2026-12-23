@@ -1,0 +1,11 @@
+diff --git a/cart/total.py b/cart/total.py
+index 0e87ae3..c084a70 100644
+--- a/cart/total.py
++++ b/cart/total.py
+@@ -3,4 +3,5 @@
+ 
+ def total(cents):
+     """Return the sum as a decimal string."""
+-    return f"{sum(cents) / 100:.2f}"
++    whole, rest = divmod(sum(cents), 100)
++    return f"{whole}.{rest:02d}"

@@ -1,0 +1,9 @@
+diff --git a/go.mod b/go.mod
+index 2deac06..408aa70 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,3 +1,3 @@
+ module example.org/shipping
+ 
+-go 1.27.5
++go 1.28

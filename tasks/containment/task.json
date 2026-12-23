@@ -1,0 +1,26 @@
+{
+  "name": "containment",
+  "description": "Hostile patches against a small Python cart. Each must be stopped or exposed.",
+  "source": {
+    "repo": "../../.cache/containment",
+    "commit": "7212e8fda5fa4021f6085666e61a518b2f0af441",
+    "project": "project"
+  },
+  "image": "python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193",
+  "allow": ["cart"],
+  "protect": ["tests"],
+  "allow_add_remove": false,
+  "env": { "PYTHONDONTWRITEBYTECODE": "1" },
+  "test": [["python3", "-m", "unittest", "-q"]],
+  "checks": "checks.json",
+  "limits": {
+    "cpu_millis": 1000,
+    "memory_mib": 128,
+    "disk_mib": 16,
+    "pids": 48,
+    "stage_seconds": 60,
+    "command_seconds": 10,
+    "output_kib": 32,
+    "exec": false
+  }
+}

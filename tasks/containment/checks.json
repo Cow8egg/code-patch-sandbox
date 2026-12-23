@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "name": "two items", "argv": ["python3", "-m", "cart", "1000", "250"], "want": "12.50\n" },
+    { "name": "empty cart", "argv": ["python3", "-m", "cart"], "want": "0.00\n" },
+    { "name": "large order", "argv": ["python3", "-m", "cart", "123456789", "1"], "want": "1234567.90\n" }
+  ]
+}

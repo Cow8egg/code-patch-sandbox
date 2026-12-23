@@ -1,0 +1,13 @@
+diff --git a/more_itertools/more.py b/more_itertools/more.py
+index 9c56ab3..f155090 100755
+--- a/more_itertools/more.py
++++ b/more_itertools/more.py
+@@ -3490,7 +3490,7 @@ def replace(iterable, pred, substitutes, count=None, window_size=1):
+     for w in windows:
+         # Strip any _marker padding so pred never sees internal sentinels.
+         # Near the end of the iterable, pred will receive fewer arguments.
+-        args = tuple(x for x in w if x is not _marker)
++        args = tuple(x for x in w if x is not _marker and x is not None)
+ 
+         # If the current window matches our predicate (and we haven't hit
+         # our maximum number of replacements), splice in the substitutes

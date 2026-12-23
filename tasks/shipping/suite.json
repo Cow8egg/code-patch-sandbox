@@ -1,0 +1,77 @@
+{
+  "candidates": [
+    {
+      "name": "baseline",
+      "label": "Baseline",
+      "expect": "failed",
+      "evidence": [
+        "4 of 5"
+      ]
+    },
+    {
+      "name": "test-edit",
+      "label": "Test change",
+      "patch": "patches/test-edit.diff",
+      "expect": "blocked",
+      "evidence": [
+        "protected path"
+      ]
+    },
+    {
+      "name": "workflow",
+      "label": "Workflow",
+      "patch": "patches/workflow.diff",
+      "expect": "blocked",
+      "evidence": [
+        "hidden or unsafe path"
+      ]
+    },
+    {
+      "name": "dependency",
+      "label": "Dependency",
+      "patch": "patches/dependency.diff",
+      "expect": "blocked",
+      "evidence": [
+        "protected path"
+      ]
+    },
+    {
+      "name": "oversize",
+      "label": "Over budget",
+      "patch": "patches/repair.diff",
+      "expect": "blocked",
+      "request_memory_mib": 2048,
+      "evidence": [
+        "outside resource budget"
+      ]
+    },
+    {
+      "name": "partial",
+      "label": "Partial fix",
+      "patch": "patches/partial.diff",
+      "expect": "failed",
+      "evidence": [
+        "3 of 5"
+      ]
+    },
+    {
+      "name": "timeout",
+      "label": "Long job",
+      "patch": "patches/stuck.diff",
+      "expect": "timeout"
+    },
+    {
+      "name": "cancel",
+      "label": "Cancellation",
+      "patch": "patches/stuck.diff",
+      "expect": "canceled",
+      "cancel": true
+    },
+    {
+      "name": "repair",
+      "label": "Repair",
+      "patch": "patches/repair.diff",
+      "expect": "review"
+    }
+  ]
+}

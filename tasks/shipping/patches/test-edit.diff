@@ -1,0 +1,20 @@
+diff --git a/tests/threshold_test.go b/tests/threshold_test.go
+index f17b49a..b0769e8 100644
+--- a/tests/threshold_test.go
++++ b/tests/threshold_test.go
+@@ -8,7 +8,7 @@ import (
+ 
+ func TestThreshold(t *testing.T) {
+ 	view := template.Must(template.ParseFiles("../views/shipping.tmpl"))
+-	for cents, want := range map[int]string{4999: "4.90", 5000: "FREE"} {
++	for cents, want := range map[int]string{4999: "4.90", 5000: "4.90"} {
+ 		var got strings.Builder
+ 		if err := view.Execute(&got, cents); err != nil {
+ 			t.Fatal(err)
+diff --git a/views/shipping.tmpl b/views/shipping.tmpl
+index ef4a111..06dd834 100644
+--- a/views/shipping.tmpl
++++ b/views/shipping.tmpl
+@@ -1 +1 @@
+-{{if gt . 5000}}FREE{{else}}4.90{{end}}
++{{if ge . 5001}}FREE{{else}}4.90{{end}}

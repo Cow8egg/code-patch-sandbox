@@ -1,0 +1,49 @@
+{
+  "name": "go-humanize",
+  "description": "Ordinal must pick the right suffix for negative numbers.",
+  "source": {
+    "repo": "../../.cache/go-humanize",
+    "commit": "d52b465e55e7d7ee8f040ea5a30f3355bf46f71e",
+    "fetch": "https://github.com/dustin/go-humanize"
+  },
+  "image": "golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa",
+  "allow": [
+    "ordinals.go"
+  ],
+  "protect": [
+    "english"
+  ],
+  "allow_add_remove": false,
+  "env": {
+    "GOCACHE": "/work/home/cache",
+    "GOPATH": "/work/home/go",
+    "GOPROXY": "off",
+    "GOFLAGS": "-buildvcs=false",
+    "CGO_ENABLED": "0"
+  },
+  "build": [
+    [
+      "go",
+      "build",
+      "./..."
+    ]
+  ],
+  "test": [
+    [
+      "go",
+      "test",
+      "./..."
+    ]
+  ],
+  "checks": "checks.json",
+  "limits": {
+    "cpu_millis": 4000,
+    "memory_mib": 1024,
+    "disk_mib": 384,
+    "pids": 256,
+    "stage_seconds": 240,
+    "command_seconds": 120,
+    "output_kib": 64,
+    "exec": true
+  }
+}
