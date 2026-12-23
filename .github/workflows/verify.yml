@@ -5,13 +5,24 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [verify, mutations, gvisor]
+    name: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: bash ci/verify.sh
+      - name: Run
+        run: |
+          set -o pipefail
+          bash ci/verify.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/log" || {
+            tail -n 25 "$RUNNER_TEMP/log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
+            exit 1
+          }
       - name: Scan complete history, index and generated results
         if: always()
         run: bash ci/guard.sh

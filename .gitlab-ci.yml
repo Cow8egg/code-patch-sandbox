@@ -17,3 +17,4 @@ verify:
       trap finish EXIT
       bash ci/audit.sh
       bash ci/verify.sh
+      bash ci/verify.sh mutations

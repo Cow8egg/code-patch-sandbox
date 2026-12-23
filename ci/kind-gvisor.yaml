@@ -1,0 +1,5 @@
+# Appended to kind.yaml when gVisor is requested. ci/gvisor.sh installs the binaries.
+containerdConfigPatches:
+  - |
+    [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]
+      runtime_type = "io.containerd.runsc.v1"

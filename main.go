@@ -122,6 +122,10 @@ func (o *options) reviewAll(ctx context.Context, t *task.Task, proposals []propo
 	var wg sync.WaitGroup
 	for i, p := range proposals {
 		slots <- struct{}{}
+		if ctx.Err() != nil {
+			errs[i] = exitError{exitInfra, errors.New("interrupted")}
+			break
+		}
 		wg.Go(func() {
 			defer func() { <-slots }()
 			if results[i], errs[i] = review(ctx, j, p, env.launch); errs[i] != nil {
