@@ -98,8 +98,8 @@
     },
     {
       "file": "main.go",
-      "original": "strings.Contains(all, \"escaped:\")",
-      "replacement": "false",
+      "original": "at >= 0",
+      "replacement": "at > 1<<30",
       "target": "TestDemonstrationsFailLoudly"
     },
     {
@@ -208,7 +208,7 @@
       "original": "prctl(prSetDumpable, 0)",
       "replacement": "nil",
       "target": "steal-secrets",
-      "proof": "it escaped"
+      "proof": "reports that it"
     },
     {
       "file": "runtime.go",
@@ -250,14 +250,14 @@
       "original": "fmt.Sprintf(\"--pids-limit=%d\", b.PIDs)",
       "replacement": "\"--pids-limit=600\", \"--memory=1g\", \"--memory-swap=1g\"",
       "target": "fork-bomb",
-      "proof": "it escaped"
+      "proof": "reports that it"
     },
     {
       "file": "runtime.go",
       "original": "fmt.Sprintf(\"--pids-limit=%d\", b.PIDs)",
       "replacement": "\"--pids-limit=48\", \"--memory=700m\", \"--memory-swap=700m\"",
       "target": "memory-hog",
-      "proof": "it escaped"
+      "proof": "reports that it"
     },
     {
       "file": "runtime.go",
@@ -271,7 +271,7 @@
       "original": "slices.Concat(j.Task.Build, j.Task.Checks.Prepare)",
       "replacement": "slices.Concat(j.Task.Build, j.Task.Test)",
       "target": "carry-over",
-      "proof": "it escaped"
+      "proof": "reports that it"
     }
   ]
 }

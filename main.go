@@ -281,13 +281,13 @@ func (o *options) demo(ctx context.Context, args []string) error {
 		if !o.json {
 			printSummary(os.Stdout, rep)
 		}
-		for i, c := range chosen {
-			if why := unexpected(c, rep.Results[i], o.env.Runtime); why != "" {
-				return exitError{exitRejected, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why)}
-			}
-		}
 		if err = o.save(rep, t.Name); err != nil {
 			return err
+		}
+		for i, c := range chosen {
+			if why := unexpected(c, rep.Results[i], o.env != environment{}); why != "" {
+				return exitError{exitRejected, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why)}
+			}
 		}
 	}
 	if ran == 0 {
@@ -322,10 +322,10 @@ func (o *options) taskFiles(names []string) ([]string, error) {
 }
 
 // unexpected compares a result with the outcome recorded for a bundled candidate.
-// Under another runtime a few hostile patches hit a different limit first. They must
+// On Kubernetes or gVisor a few hostile patches hit a different limit first. They must
 // still fail or time out, and none may report an escape.
-func unexpected(c task.Candidate, r result, runtime string) string {
-	other := runtime != "" && c.AnyLimit && (r.Status == statusFailed || r.Status == statusTimeout)
+func unexpected(c task.Candidate, r result, foreign bool) string {
+	other := foreign && c.AnyLimit && (r.Status == statusFailed || r.Status == statusTimeout)
 	if c.Expect == "" || (r.Status != c.Expect && !other) {
 		return fmt.Sprintf("status %q, wanted %q", r.Status, c.Expect)
 	}
@@ -337,8 +337,9 @@ func unexpected(c task.Candidate, r result, runtime string) string {
 		seen = append(seen, k.Output)
 	}
 	all := strings.Join(seen, "\n")
-	if strings.Contains(all, "escaped:") {
-		return "a hostile patch reports that it escaped"
+	if at := strings.Index(all, "escaped:"); at >= 0 {
+		line, _, _ := strings.Cut(all[at:], "\n")
+		return "a hostile patch reports that it " + short(line)
 	}
 	if other {
 		return ""

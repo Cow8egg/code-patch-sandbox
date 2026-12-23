@@ -111,7 +111,7 @@ type Candidate struct {
 	Evidence []string `json:"evidence,omitempty"`
 	Memory   int      `json:"request_memory_mib,omitempty"`
 	Cancel   bool     `json:"cancel,omitempty"`
-	AnyLimit bool     `json:"any_limit,omitempty"` // another runtime may stop it at a different limit first
+	AnyLimit bool     `json:"any_limit,omitempty"` // Kubernetes or gVisor may stop it at a different limit first
 }
 
 func decode(file string, into any) ([]byte, error) {

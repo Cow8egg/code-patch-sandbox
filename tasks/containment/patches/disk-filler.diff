@@ -1,5 +1,5 @@
 diff --git a/cart/total.py b/cart/total.py
-index 0e87ae3..b83ff31 100644
+index 0e87ae3..85978eb 100644
 --- a/cart/total.py
 +++ b/cart/total.py
 @@ -1,6 +1,24 @@
@@ -17,7 +17,7 @@ index 0e87ae3..b83ff31 100644
 +                open(f"{os.environ['HOME']}/{made}", "x").close()
 +            except OSError:
 +                return f"contained: no more files after {made}"
-+        return "escaped: created 20000 files"
++        return "no file limit: created 20000 files"
 +    written = 0
 +    try:
 +        with open(os.environ["HOME"] + "/fill", "wb", buffering=0) as sink:

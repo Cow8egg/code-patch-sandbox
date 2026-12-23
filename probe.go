@@ -76,7 +76,7 @@ func cloudProbe(ctx context.Context, root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if why := unexpected(c, r, ""); why != "" {
+		if why := unexpected(c, r, false); why != "" {
 			return errors.New("unexpected remote result")
 		}
 		fmt.Println(c.Name, r.Status, r.TotalMS, "ms")
