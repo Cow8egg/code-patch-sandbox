@@ -1,35 +1,48 @@
-# Operating the workbench
+# Operations
 
-## Local trust boundary
+## Where to run it
 
-Run the controller only from a reviewed checkout against a dedicated local Docker engine. Anyone who can replace the wrapper, worker, tests, Docker configuration or CLI binaries controls this experiment. Keep these files outside the proposed patch. The dashboard binds a random IPv4 loopback port, checks Host, accepts reads only and never offers a launch or merge API. Other local processes can read its synthetic report.
+Run the controller from a reviewed checkout against a dedicated local Docker engine. Anyone who can replace the wrapper, the worker, a task file, its checks or the CLI binaries controls the outcome, so keep all of them away from the branch under review. Use a disposable virtual machine for contributors you do not know. The [threat model](docs/threat-model.md) lists each control and what it does not cover.
 
-The one-file fixture is a Go template. The host supplies the original, task and approved replacement. There is no shell, mounted repository, Docker socket, dependency installer or credential discovery in the scratch image. Local workers reject common credential variables and mounted service account tokens. Docker proxy variables are explicitly cleared. The controller uses local runtime CLIs, which may have their own ambient configuration. Do not select a remote engine. No arbitrary contribution should ever run in these developer containers.
+Host tools read their own ambient configuration. Do not point `DOCKER_HOST` at a shared or remote engine.
 
-| Control | Docker | Local Kubernetes |
-|---|---|---|
-| CPU, RAM | 0.5 CPU, 64 MiB with equal swap cap | 500m and 64 MiB requests and limits |
-| Writable checkout | 4 MiB private tmpfs | 4 MiB memory emptyDir, 8 MiB ephemeral storage limit |
-| Processes | 32 PID cgroup | kubelet podPidsLimit 32 on the disposable node |
-| Clock | 12 s per stage plus independent cleanup | same and activeDeadlineSeconds 12 |
-| Worker | UID 65532, read-only root, no capabilities, no privilege escalation | same, RuntimeDefault seccomp, restricted namespace |
-| Network | none | deny-all policy, service links and token mount disabled |
+The review page binds a random IPv4 loopback port, checks the Host header, accepts reads only and has no launch or merge action. Other local processes can read the report. Everything it shows is untrusted text and is never inserted as HTML. The terminal output replaces control characters.
 
-Kubernetes policy enforcement depends on the CNI. No packet-level proof is claimed. The host clock also covers launch and log polling. Cleanup gets up to 25 additional seconds per stage. Cgroup, log files, image cache and the cluster's control plane are distinct from the writable checkout. Docker build caches can persist. The process caps do not bound total host resources across simultaneous runs. Run on a disposable worker and limit concurrency externally.
+## Budgets
+
+Limits apply to each stage separately, and two stages run per candidate. Checkout, build cache and temporary files share one memory-backed filesystem that also counts toward the memory limit. Docker rejects a CPU limit above the size of the engine, so the controller lowers it to fit. `-jobs` sets how many candidates run at once, and their budgets add up.
+
+A stage gets `stage_seconds` for launch, checkout and all commands. Each command gets `command_seconds`. Cleanup has its own 40-second deadline, because the original one may have expired.
 
 ## Kubernetes
 
-Use kind v0.33.0 and kubectl v1.38.0. Before going offline, cache the node using the exact `kindest/node` digest in [run](run) with `docker pull`. Check available CPU and memory before creating a cluster. The wrapper uses a random cluster name, a private config, a restricted namespace and local image loading with pull policy Never. No existing Kubernetes context is selected. Cluster creation requires a trusted local Docker engine able to run privileged kind nodes. The review pods are unprivileged.
+Use kind v0.33.0 and kubectl v1.38.0. Before going offline, cache the node image using the exact digest in [run](run) with `docker pull`. `bash run kind [TASK]` creates a cluster with a random name and a private configuration, a restricted namespace and a deny-all network policy, then deletes it. No existing context is selected. The engine must be able to run privileged kind nodes. The review pods are unprivileged.
 
-## Failures and cleanup
+Kubernetes has no process limit per pod, so the node gets the task's limit. `bash run kind TASK -runtime gvisor` also downloads a checksum-pinned gVisor release into the node and runs the pods under it. If pods stay pending, compare free CPU and memory with the task's limits. "Too many open files" in the node log means that the machine ran out of inotify instances, usually because several clusters are running.
 
-- **Worker deadline** — confirm Docker runs Linux containers of the host architecture, cgroup limits are available and the engine is not overloaded. For Kubernetes, check node image availability and capacity. Reproduce a fast case with `bash run demo -case repair`.
-- **Patch refused** — export standard Git text without rename detection, external diff drivers or color. The inspector is intentionally conservative. Never route a refused patch to a shell.
-- **No report** — run a successful demo first. The dashboard reads one snapshot at startup. Restart it after a run. Output is written atomically with private permissions. An unsuccessful infrastructure run leaves the previous report unchanged. Use separate `-out` directories for simultaneous runs, including when opening the dashboard.
-- **Interruption** — the controller deletes the current worker and checks the corresponding label. The wrapper removes its random image and cluster on exit. After a hard kill, inspect the printed `patch-…` name. For Docker, list only `docker ps -a --filter ancestor=review-local:NAME`, inspect ownership and remove only the matching container ID, then `docker image rm review-local:NAME`. For kind, verify the exact name with `kind get clusters` before `kind delete cluster --name NAME --kubeconfig /path/to/private-config`. Use a disposable config, never a shared one. Never prune the whole engine.
+## When something goes wrong
 
-## CI and release review
+- **Exit 4, sandbox refused to start** — the message names the missing control. Check for a custom engine configuration that disables seccomp or adds a network.
+- **Exit 4, no result** — confirm that Docker runs Linux containers and that the image matches the engine's architecture. Try `bash run demo -case repair`.
+- **Exit 3** — export the diff again without color, external drivers or rename detection. A stale base means that the diff was made against another commit. Never route a refused diff to a shell.
+- **Command not found** — the image lacks the tool, or a compiled file needs `"exec": true`.
+- **Output differs only at the end** — matching is exact, including the final newline.
+- **Old report** — the page reads reports once at startup. Files from versions before task files are refused; delete `.review/report.json`.
 
-GitHub and GitLab use [ci/verify.sh](ci/verify.sh), which downloads a checksum-pinned Go distribution. Both need isolated disposable Linux amd64 workers with Bash, Docker, Python, Git, curl and a C compiler. Keep fork jobs away from private runners, protected variables and deployment identities. CI does not provision cloud resources or run kind. The release checks use Trivy and Gitleaks, including a full-history checkout, the staged index and generated output. Run them from a full clone. No patch data is uploaded as a workflow artifact.
+Interrupting the controller removes the current containers, confirms their absence and removes the temporary image. After a hard kill, list `docker ps -a --filter label=review`, inspect ownership and remove only the matching ids. Then remove the matching `review-local:patch-…` image. For kind, check `kind get clusters` before `kind delete cluster --name NAME --kubeconfig /path/to/private-config`. Never prune the whole engine.
 
-The Docker build context is assembled in a private temporary directory. To scan the worker independently, reproduce the two-file context in [run](run), scan the resulting local tag with Trivy for vulnerabilities and secrets, and inspect its history. No third-party Go module dependencies are used.
+`bash run fetch all` stores upstream snapshots in `.cache`. Delete that directory to fetch them again.
+
+## Continuous integration
+
+GitHub and GitLab use [ci/verify.sh](ci/verify.sh), which downloads a checksum-pinned Go distribution. Three parts run on separate machines on GitHub:
+
+| Part | What it does |
+|---|---|
+| `verify` | Linters, race-enabled unit tests, supervisor tests in a container, every bundled candidate on Docker, and a search of all reports for a synthetic host secret |
+| `mutations` | Removes one control at a time and requires the right test to fail |
+| `gvisor` | Installs gVisor on the disposable machine and repeats three tasks under it |
+
+GitLab runs the first two. Both need disposable Linux amd64 workers with Bash, Docker, Python, Git, curl and a C compiler. Keep fork jobs away from private runners, protected variables and deployment identities. CI does not provision cloud resources or run kind.
+
+Release checks use Trivy and Gitleaks on the full history, the index and generated output. No third-party Go modules are used. To scan the worker, reproduce the build context from the assets function in [run](run) and scan the resulting image.

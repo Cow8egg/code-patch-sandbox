@@ -1,60 +1,55 @@
 # Code Patch Sandbox
 
-A patch can look successful by weakening its own tests. Code Patch Sandbox checks the proposed edits, reconstructs the approved change in a fresh environment and runs independent checks. Reviewers see the diff, failed cases, resource use and cleanup before making a decision.
+Runs a code change you do not trust in a locked-down container and tells you whether it really works, using checks its author cannot see or edit. For anyone who merges patches from strangers or automation.
 
-In a local shipping-fee drill, **four proposals were blocked before launch**. A plausible fix passed exactly at €50 but failed at €50.01. The correct repair passed all five checks in 508 ms on Docker. Merging stays outside the tool.
+**Result:** across two open-source projects, a wrong fix passed the project's own tests both times, and the independent checks caught it both times. 18 hostile patches, from fork bombs to forged test reports, were stopped or exposed.
 
-| Proposal | At €49.99 | At €50.00 | At €50.01 | Decision |
-|---|---:|---:|---:|---|
-| Original `gt` | €4.90 | **€4.90** | Free | Failed |
-| Patch plus test change | — | — | — | Blocked |
-| Partial fix `eq` | €4.90 | Free | **€4.90** | Failed |
-| Repair `ge` | €4.90 | Free | Free | Human review |
+![A plausible fix to more-itertools passes the reported case and fails two others](evidence/review.png)
 
-[Browser report](evidence/review.png) · [Measured runs and limitations](evidence/README.md) · [Cloud probes](cloud/README.md)
+## Try it on your repository
 
-## Run the drill
-
-Use Bash, Go **1.27.5**, and a local Linux Docker engine matching the host CPU. Run from this trusted checkout on Linux or macOS. The demo uses the Go standard library and runs without a registry pull or an account. The wrapper builds a scratch image from just a static worker and Dockerfile.
+You need Bash, Git, Go 1.27.5 and a local Docker engine. There are no other dependencies.
 
 ```bash
-bash run demo
+bash run init -repo ../my-project -image python:3.14-alpine -allow src -dir ../my-task
+# edit ../my-task/checks.json: a command to run and the exact output you expect
+git -C ../my-project diff | bash run check -task ../my-task/task.json -baseline
 bash run review
 ```
 
-Expect nine rows ending in `repair  review` and `All expected outcomes confirmed · no merge performed`. Open the printed loopback address, select **Test change**, **Partial fix**, then **Repair**. The first has no runtime, the second fails two checks and the third requires a person to decide. Stop with Ctrl+C. Containers and the temporary tag are removed automatically. Remove the local report with `rm -f .review/report.json`.
+`init` pins the current commit and the image digest. `check` prints each result, saves a report for the browser page and, with `-json`, feeds CI. Exit code 0 means every check passed and a person should decide. It never merges.
 
-## Inspect a real change
+To watch it work first, `bash run demo` needs no download. `bash run demo all` adds the two upstream projects and the hostile patches.
 
-From this checkout, `bash run inspect -allow views < examples/repair.diff` checks a Git diff and prints scope totals. Replace the input with a patch produced by `git diff --no-ext-diff --no-textconv` and select the intended relative directory. It reads stdin only, never checks out the contribution, never executes it and prints no diff contents. Exit 0 means the path and hunk checks passed. This does **not** establish applicability, safety or correctness.
+| Real bug | Patch | Own tests | Independent checks |
+|---|---|---|---|
+| [more-itertools](tasks/more-itertools) (Python): `replace()` leaks a `None` | Drops every `None` | pass | **6 of 8** |
+| | Maintainers' fix | pass | 8 of 8 |
+| [go-humanize](tasks/go-humanize) (Go): `-1` becomes `-1th` | Looks at the last digit only | pass | **4 of 6** |
+| | Maintainers' fix | pass | 6 of 6 |
 
-Accepted input is UTF-8 Git patch text up to 1 MiB with LF endings, standard a/ and b/ prefixes and modifications to existing 100644 files. The [scope parser](inspect.go) checks the declared old and new names, line counts and selected protected names. It rejects hidden paths, spaces, traversal, binary changes, duplicate files, symlinks, mode changes, additions and renames. It cannot infer every test or dependency filename. Review the exact inspected bytes separately.
+In both projects, a patch that also edited the tests was refused before anything ran.
 
-`bash run import pull-request < examples/repair.diff` replays a recognized example. The other label is `automation`. These are declarations, with no provenance verification. Imports are limited to 4 KiB and must match a reviewed shipping hunk exactly. **Only bundled equivalents run**. Every other patch is refused. A recognized partial fix records the failed observations and exits nonzero. No hosted repository or paid service is contacted.
+## Why the result is hard to fake
 
-## How a decision is made
-
-```text
-Snapshot + proposed edits + limits
-             │
-       admission check ── rejected ──► reason only
-             │
-       isolated editor ──► digest ──► remove and verify
-             │
-       original snapshot + approved edit, no editor files
-             │
-       isolated evaluator ──► observations ──► remove and verify
-             │
-       host expectations ──► report ──► human decision
+```mermaid
+flowchart LR
+  D[Untrusted diff] --> A{Paths, limits,<br/>exact base}
+  A -- refused --> X[Nothing runs]
+  A --> B[Container 1<br/>build + own tests]
+  B -- removed --> E[Container 2<br/>rebuilt from the<br/>original commit]
+  E -- raw output --> H{Host compares with<br/>expected values}
+  H --> P[Person decides]
 ```
 
-The [task policy](policy.go) fixes the snapshot, path, budget and test profile. The controller checks every changed path, dependency edit, base and proposed replacement before launch. The worker creates a new one-file checkout and applies an exact replacement. A second worker reconstructs it independently. Both digests must match the controller's calculation. Reusing the first directory would let leftover files affect test execution. [The host](review.go) alone holds expected values and decides the outcome.
+Expected values never enter a container, so printing "all tests passed" is just a wrong answer. The second container starts from the original commit, so nothing left by the first survives. Each has no network, no host files, a read-only root, no privileges and hard limits on memory, processes, disk, output and time. The sandbox measures these controls itself and refuses to start without them.
 
-The drill uses a deliberately slow Go template for both the timeout and cancellation paths. One evaluation gets three seconds. The other is stopped after the worker confirms its checkout. A fresh repair immediately follows. No environment stays warm. [Runtime boundaries and recovery](OPERATIONS.md) describe what this demonstrates and where isolation depends on the platform.
+43 deliberate weakenings, such as enabling the network, are each [caught by a test](evidence/README.md#removing-one-control-at-a-time).
 
-## Verification
+## Limits you should know
 
-- `bash run verify` runs formatting, vet, documentation generation, race tests, cloud contract tests, a real Git smoke test and the Docker drill. It also needs Python 3.11+, Git and a C compiler. `bash run test` omits Git and Docker.
-- `bash run kind` repeats all nine cases on a new single-node Kubernetes cluster and removes it. See [prerequisites and offline caching](OPERATIONS.md#kubernetes).
-- `python3 ci/mutations.py` breaks ten guarantees individually in a temporary copy. Each designated test must fail, then the original must pass.
-- `bash run help` lists modes. Exit 0 from a demo means expected failures and recovery were observed. Unexpected verdicts, setup errors and unverified cleanup fail the command. Invalid options use exit 2. Run reports are evidence, never automatic approval.
+- **Containers share your kernel.** Use a disposable machine for unknown contributors. [gVisor](docs/threat-model.md#what-remains-possible) is supported as an extra layer.
+- **A patch can behave well only while tested.** One bundled example does, and it reaches "review". Read the diff.
+- Checks prove only the cases they cover, and dependencies must already be in the image.
+
+[Write a task](docs/writing-a-task.md) · [Threat model](docs/threat-model.md) · [Measurements](evidence/README.md) · [Operations and Kubernetes](OPERATIONS.md) · [Cloud probes](cloud/README.md)
