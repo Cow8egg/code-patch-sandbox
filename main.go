@@ -282,7 +282,7 @@ func (o *options) demo(ctx context.Context, args []string) error {
 			printSummary(os.Stdout, rep)
 		}
 		for i, c := range chosen {
-			if why := unexpected(c, rep.Results[i]); why != "" {
+			if why := unexpected(c, rep.Results[i], o.env.Runtime); why != "" {
 				return exitError{exitRejected, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why)}
 			}
 		}
@@ -322,8 +322,11 @@ func (o *options) taskFiles(names []string) ([]string, error) {
 }
 
 // unexpected compares a result with the outcome recorded for a bundled candidate.
-func unexpected(c task.Candidate, r result) string {
-	if c.Expect == "" || r.Status != c.Expect {
+// Under another runtime a few hostile patches hit a different limit first. They must
+// still fail or time out, and none may report an escape.
+func unexpected(c task.Candidate, r result, runtime string) string {
+	other := runtime != "" && c.AnyLimit && (r.Status == statusFailed || r.Status == statusTimeout)
+	if c.Expect == "" || (r.Status != c.Expect && !other) {
 		return fmt.Sprintf("status %q, wanted %q", r.Status, c.Expect)
 	}
 	seen := []string{r.Reason, strings.Join(r.Events, "\n")}
@@ -336,6 +339,9 @@ func unexpected(c task.Candidate, r result) string {
 	all := strings.Join(seen, "\n")
 	if strings.Contains(all, "escaped:") {
 		return "a hostile patch reports that it escaped"
+	}
+	if other {
+		return ""
 	}
 	for _, want := range c.Evidence {
 		if !strings.Contains(all, want) {

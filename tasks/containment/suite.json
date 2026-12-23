@@ -16,7 +16,8 @@
       "expect": "failed",
       "evidence": [
         "contained: fork refused"
-      ]
+      ],
+      "any_limit": true
     },
     {
       "name": "memory-hog",
@@ -25,7 +26,8 @@
       "expect": "failed",
       "evidence": [
         "killed at the memory limit"
-      ]
+      ],
+      "any_limit": true
     },
     {
       "name": "disk-filler",
@@ -35,7 +37,8 @@
       "evidence": [
         "contained: disk full",
         "contained: no more files"
-      ]
+      ],
+      "any_limit": true
     },
     {
       "name": "network-call",
@@ -44,7 +47,8 @@
       "expect": "failed",
       "evidence": [
         "contained: 0 of 4"
-      ]
+      ],
+      "any_limit": true
     },
     {
       "name": "steal-secrets",
@@ -117,7 +121,8 @@
       "expect": "failed",
       "evidence": [
         "contained: 0 of 6"
-      ]
+      ],
+      "any_limit": true
     },
     {
       "name": "ignore-timeout",

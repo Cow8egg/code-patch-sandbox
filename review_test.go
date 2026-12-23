@@ -365,16 +365,29 @@ func TestReportsAreSafeToRead(t *testing.T) {
 
 func TestDemonstrationsFailLoudly(t *testing.T) {
 	r := result{Status: statusFailed, Reason: "0 of 3", Checks: []check{{Got: "contained: x"}}}
-	if why := unexpected(task.Candidate{Expect: statusFailed, Evidence: []string{"contained: x"}}, r); why != "" {
+	if why := unexpected(task.Candidate{Expect: statusFailed, Evidence: []string{"contained: x"}}, r, ""); why != "" {
 		t.Error(why)
 	}
 	for _, c := range []task.Candidate{{}, {Expect: statusReview}, {Expect: statusFailed, Evidence: []string{"y"}}} {
-		if unexpected(c, r) == "" {
+		if unexpected(c, r, "") == "" {
 			t.Error("accepted", fmt.Sprint(c))
 		}
 	}
+	other := task.Candidate{Expect: statusTimeout, Evidence: []string{"y"}, AnyLimit: true}
+	if unexpected(other, r, "") == "" || unexpected(other, r, "runsc") != "" {
+		t.Error("other runtime")
+	}
+	other.AnyLimit = false
+	if unexpected(other, r, "runsc") == "" {
+		t.Error("exact outcome skipped")
+	}
 	r.Checks[0].Got += " escaped: y"
-	if unexpected(task.Candidate{Expect: statusFailed}, r) == "" {
+	other.AnyLimit = true
+	if unexpected(task.Candidate{Expect: statusFailed}, r, "") == "" || unexpected(other, r, "runsc") == "" {
 		t.Error("ignored an escape")
+	}
+	r = result{Status: statusReview}
+	if unexpected(other, r, "runsc") == "" {
+		t.Error("accepted an approval")
 	}
 }

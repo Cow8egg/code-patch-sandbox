@@ -32,7 +32,7 @@ The [containment task](../tasks/containment/suite.json) tries to break these con
 ## What remains possible
 
 - **Behaving well only here.** Code can notice that it is in a sandbox, or misbehave only on inputs that no check covers. The bundled `sandbox-aware` patch does this and reaches "review". Read the diff.
-- **A kernel exploit.** Containers share the host kernel. Use a disposable machine for unknown contributors, and prefer gVisor, which puts a user-space kernel in between: `-runtime runsc` on an engine that has it, or `bash run kind containment -runtime gvisor`. gVisor reduces this risk and does not remove it.
+- **A kernel exploit.** Containers share the host kernel. Use a disposable machine for unknown contributors, and prefer gVisor, which puts a user-space kernel in between: `-runtime runsc` on an engine that has it, or `bash run kind containment -runtime gvisor`. gVisor reduces this risk and does not remove it. Its own threads and memory count toward the same limits, so it gets 256 extra processes, and some hostile patches end the whole sandbox instead of one command. That still counts as a failure.
 - **Answers already in the repository.** The patched code can read its own snapshot, including the project's tests. Do not reuse published expected values as your only checks.
 - **Weak checks.** Passing means that these cases passed. It is not a proof of correctness.
 - **Resource use up to the limits.** Several runs at once add up. Side channels such as timing between containers are not addressed.

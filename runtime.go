@@ -83,6 +83,10 @@ func dockerArgs(image, id, runtime string, b task.Limits) []string {
 		"--entrypoint=/worker", image, "run")
 }
 
+// sentryPIDs is headroom for a user-space kernel. Its own threads count toward the
+// same process limit, and it aborts the whole sandbox when it cannot start one.
+const sentryPIDs = 256
+
 // inodes stops a patch from exhausting kernel memory with empty files.
 func inodes(b task.Limits) int { return min(1024+b.DiskMiB*128, 65536) }
 
@@ -189,6 +193,9 @@ func (e environment) launch(parent context.Context, req protocol.Request, b task
 	req.HostKernel = e.Runtime == ""
 	if e.CPUs > 0 {
 		b.CPUMillis = min(b.CPUMillis, e.CPUs*1000)
+	}
+	if e.Runtime != "" {
+		b.PIDs += sentryPIDs
 	}
 	id := "review-" + strings.ToLower(rand.Text()[:16])
 	data, err := json.Marshal(req)

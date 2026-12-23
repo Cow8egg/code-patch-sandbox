@@ -74,7 +74,9 @@ cluster_up() {
   export KUBECONFIG="$scratch/config"
   clusters=$(kind get clusters)
   if grep -Fqx "$name" <<<"$clusters"; then exit 2; fi
-  sed "s/podPidsLimit: .*/podPidsLimit: $(controller pids "$1")/" ci/kind.yaml >"$scratch/kind.yaml"
+  pids=$(controller pids "$1")
+  if [[ -n "$2" ]]; then pids=$((pids + 256)); fi # gVisor's own threads, see runtime.go
+  sed "s/podPidsLimit: .*/podPidsLimit: $pids/" ci/kind.yaml >"$scratch/kind.yaml"
   if [[ "$2" == gvisor ]]; then cat ci/kind-gvisor.yaml >>"$scratch/kind.yaml"; fi
   cluster=1
   kind create cluster --config "$scratch/kind.yaml" --name "$name" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
