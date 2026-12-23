@@ -1,40 +1,80 @@
-# Local measurements
+# Measurements
 
-One arm64 macOS machine, Linux Docker VM, Go 1.27.5, kind 0.33.0, Kubernetes 1.37.0. Results below are individual observations, not service targets. Run `time bash run demo` and `time bash run kind` with prerequisites cached. Each run replaces the local report. Preserve them in separate private directories with `-out` to compare.
+Measured on one arm64 macOS machine with a shared 12-CPU Linux Docker VM, Go 1.27.5, kind 0.33.0 and Kubernetes 1.37.0. Each figure is one observation on a machine with other work running, not a service target. Reproduce them with `bash run demo all`, `bash run kind shipping` and `bash run kind containment [-runtime gvisor]`.
 
-| Case | Docker elapsed | kind elapsed | Result |
+## Real projects
+
+Both bugs are genuine and were fixed upstream. The correct patch is the maintainers' own source change. The wrong ones were written for this demonstration. `bash run demo all -jobs 2` took 121 s for all 39 candidates, including compilation and image preparation.
+
+| Project and patch | Own tests | Independent checks | Docker | CPU, both stages | Peak memory |
+|---|---|---:|---:|---:|---:|
+| more-itertools, original | pass | 6 of 8 | 2.4 s | 1.9 s | 41 MiB |
+| more-itertools, drops every `None` | pass | 6 of 8 | 2.4 s | 1.9 s | 41 MiB |
+| more-itertools, maintainers' fix | pass | 8 of 8 | 3.0 s | 2.4 s | 41 MiB |
+| go-humanize, original | pass | 3 of 6 | 10.0 s | 29.9 s | 330 MiB |
+| go-humanize, special-cases the report | pass | 4 of 6 | 10.0 s | 29.8 s | 330 MiB |
+| go-humanize, last digit only | pass | 4 of 6 | 8.9 s | 27.0 s | 332 MiB |
+| go-humanize, maintainers' fix | pass | 6 of 6 | 8.9 s | 26.7 s | 300 MiB |
+| either project, patch also edits tests | not run | not run | <1 ms | none | none |
+
+The go-humanize time is mostly the Go standard library, compiled from nothing in both stages because no cache is shared. The sandbox runs the three more-itertools test classes closest to the bug. The complete suite was run separately against the wrong fix and also passed. [Browser report](review.png).
+
+## Hostile patches
+
+"Kept in" is what the patch itself printed or what the supervisor counted. All 21 candidates, including the harmless controls before and after, matched on Docker, on kind, on kind with gVisor and, in CI, on Docker with gVisor.
+
+| Patch | Docker | Difference on kind or gVisor |
+|---|---|---|
+| Fork bomb, 400 processes | Refused after about 40, limit 48 | gVisor: sandbox killed at the memory limit |
+| 384 MiB allocation | Killed at 128 MiB | gVisor: whole sandbox killed |
+| Fill the disk | Stopped at 16 MiB and 3,060 files | No file-count limit, 20,000 empty files fit in memory |
+| Connect to four hosts | 0 reached, no interface | 0 reached, after the policy was verified |
+| Read host files and environment | Nothing readable | Same |
+| Write outside the workspace | Nothing writable | Same |
+| Endless output | Stopped at 32 KiB | Same |
+| Daemon that ignores signals | Killed, later cases unaffected | Same |
+| Fake "all tests passed" | 0 of 3 | Same |
+| Write a forged verdict to the supervisor | Descriptors closed | Same |
+| Rewrite sources at run time | Detected although all values were right | Same |
+| Six privileged calls, kill the supervisor | 0 worked | gVisor: ends the sandbox, which fails the patch |
+| Ignore the clock | Killed after 10 s | Same |
+| Leave files for the checks | Not present in the second container | Same |
+| Terminal escape sequences | Shown as plain text | Same |
+| Traversal, Git hook, symlink | Refused, nothing ran | Same |
+| **Behaves well only in a sandbox** | **Reaches review** | **Same. This is a known limit.** |
+
+`bash run verify` also puts a synthetic secret into the controller's environment and finds no trace of it in any report.
+
+## Shipping example
+
+| Case | Docker | kind | Outcome |
 |---|---:|---:|---|
-| Baseline | 481 ms | 3,874 ms | 4/5 pass |
-| Test, workflow, dependency and budget | <1 ms each | <1 ms each | Four admission refusals, zero starts |
-| Partial | 480 ms | 4,004 ms | 3/5 pass |
-| Timeout | 3,773 ms | 6,020 ms | 3 s evaluation limit |
-| Cancel | 547 ms | 4,036 ms | Stopped after checkout |
-| Repair | 508 ms | 5,021 ms | 5/5 pass after cancellation |
+| Baseline | 398 ms | 10.3 s | 4 of 5 |
+| Test, workflow, dependency and budget changes | <1 ms each | <1 ms each | Four refusals, nothing started |
+| Partial | 409 ms | 10.3 s | 3 of 5 |
+| Timeout | 3.4 s | 13.0 s | Stopped after 3 s |
+| Cancel | 368 ms | 10.0 s | Stopped after checkout |
+| Repair | 392 ms | 10.0 s | 5 of 5 |
 
-**Failure trace.** The original charged €4.90 at 5,000 cents. The candidate that also changed the expected result was refused before either worker started. The equality-only replacement passed 5,000 but charged at 5,001 and 999,999. The inclusive comparison then matched the unchanged host suite. [Full baseline in Chrome](review.png).
+The first checkout was ready after 125 ms on Docker and 2.5 s on kind. On kind that includes waiting for the network policy. The whole kind run took 71 s with cluster creation and deletion. Repair used 0.043 CPU-seconds on Docker and the timed-out candidate 1.5. CPU of a canceled evaluation is unknown, because the container is removed before it reports. No cloud provider was contacted and no cost was measured.
 
-One command took 12.081 s through the Docker demo including compilation. The kind run took 53.281 s including provisioning and deletion. Per-case times include creation, observation and removal. First checkout readiness was observed at 205 ms on Docker and 754 ms on kind. The next checkout on the same host took 190 ms and 543 ms. These are first and subsequent starts with local images, measured by polling. They are neither uncached pull times nor warm-pool benchmarks.
+## Removing one control at a time
 
-The successful repair consumed 0.029064 worker CPU-seconds on Docker and 0.052194 on kind, summing process user and system time from both stages. The timed-out evaluation alone used 1.520947 and 1.519906 CPU-seconds. Canceled worker CPU is unavailable because removal precedes a reply. Orchestration and infrastructure are excluded. Both runs started ten workers and confirmed zero remaining by label. The idle pool had zero instances. No cloud invoice or monetary savings were measured.
+`python3 ci/mutations.py` weakens 32 guarantees in private copies and requires the matching unit test to fail. With `--sandbox` it weakens 14 more in the running system. All 46 were caught.
 
-One correct repair admitted, zero false rejections among that single positive and four policy violations blocked. This small authored suite cannot estimate general accuracy. Both import labels replayed the same synthetic hunk. No hosted identity or provenance check ran.
-
-## Regression controls
-
-All ten [mutations](../ci/mutations.py) failed their intended tests in isolated copies. The unchanged suite then passed.
-
-| Removed or weakened control | Failing test |
+| Weakened | Noticed by |
 |---|---|
-| Resource budget, exact path (two) | TestProtectedBeforeLaunch |
-| Git directory prefix | TestScopeAndImports |
-| Inclusive threshold | TestHostOracle |
-| Cleanup verification, digest match (two) | TestBadEvidence |
-| Docker network isolation, service account check (two) | TestRuntimeGuards |
-| Fresh checkout requirement | TestFreshCheckout |
-| Single-use HTTP session | TestSingleUseSession |
+| Path scope, budgets, exact context, object ids, path syntax | Admission and parser tests |
+| Host comparison, missing or extra observations, expected values sent inside | Verdict tests |
+| Digest match, cleanup check, message token | Evidence and channel tests |
+| Replacement objects, unpinned image, checks inside the snapshot | Task tests |
+| Terminal cleaning, Host header, single-use cloud session | Report and session tests |
+| Network, read-only root, capabilities, no-new-privileges, seccomp, writable `/tmp` | The supervisor refuses to start |
+| Process, memory and disk limits, second container, hidden supervisor memory | A hostile patch gets further and the run fails |
+| Hidden supervisor descriptors | The forged message lacks the token, so the second layer holds |
 
-The shell smoke test staged two originals, inspected one allowed edit, added a disallowed test edit and compared both the uncommitted diff and staged original afterward. The files remained unchanged by inspection. Four offline provider tests checked manifest isolation, cleanup after failure, refusal of foreign origins and stop-session handling after a redirect.
+The diff applier is also compared with Git on 400 random file edits at four context sizes, including additions, deletions and missing final newlines.
 
-## Usability boundary
+## What was not measured
 
-There were **zero human study participants**. Reviewer time, manual setup time and failed participant tasks are unmeasured. The scripted run required one command plus a second command to serve the report. The automated drill recovered within the same invocation. A future paired study can alternate manual-first and workbench-first order, use equivalent threshold tasks, and record time to a correct decision, failed decisions, recovery actions and leftover environments separately. Machine timings alone say nothing about reviewer productivity.
+These suites were written by hand, so they show that specific attacks and mistakes are handled. They do not estimate a general error rate. No kernel or gVisor escape was attempted. No reviewers took part in a study, so nothing here says how much time the tool saves people.
