@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Patch review · Shipping</title>
+<title>Patch review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#142737;background:#f3f5f7;font:15px/1.5 system-ui,sans-serif}
 header{background:#102835;color:white}header div,main{max-width:1180px;margin:auto;padding:20px 30px}
@@ -22,57 +22,79 @@ code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}pre{background:#142c39;colo
 pre span{display:block;padding:0 14px;min-width:max-content}pre .plus{background:#143f3c;color:#a6f1c8}pre .minus{background:#472f38;color:#ffbbb1}
 table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:7px 8px;border-bottom:1px solid #e7edf0}tr:last-child td{border-bottom:0}
 details{margin-top:16px}summary{cursor:pointer;font-weight:600}details code{overflow-wrap:anywhere}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 22px}nav button{width:auto;border:1px solid #cfd9e0;border-radius:20px;padding:7px 15px;font-size:13px}nav button[aria-current=true]{box-shadow:none;border-color:#205cca}
+aside button{text-align:left}.canceled{background:#eef0f4;color:#42505d}.error{background:#ffe9e6;color:#982c22}td code{white-space:pre-wrap;overflow-wrap:anywhere}td{vertical-align:top}
+.flag{display:inline-block;margin:10px 8px 0 0;background:#fff0d6;color:#804800;border-radius:5px;padding:4px 9px;font-size:13px}.note{margin-top:8px}
 footer{padding:18px 0 32px;color:#526879;font-size:13px}
 @media(max-width:790px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}aside{display:flex;overflow:auto}aside .eyebrow{display:none}button{flex-shrink:0;width:auto;padding:12px}.metric,section{padding:12px}main,header div{padding:14px}table{font-size:13px}th,td{padding:6px 3px}header b{font-size:16px}.row{flex-wrap:wrap}}
 </style>
 <header><div><b>Patch review</b><span id="backend"></span></div></header>
-<main><div class="hero"><span class="eyebrow">Storefront / checkout</span><h1 id="task">Loading review…</h1><p id="subtitle"></p></div>
+<main><nav id="tasks" aria-label="Tasks"></nav><div class="hero"><span class="eyebrow" id="origin"></span><h1 id="task">Loading review…</h1><p id="subtitle"></p></div>
 <div class="metrics" id="metrics"></div>
-<div class="grid"><aside id="cases"><div class="eyebrow">Candidates</div></aside><article aria-live="polite" id="detail"></article></div>
-<footer>Read-only report · No merge access · Worker CPU excludes orchestration and cleanup.</footer>
+<div class="grid"><aside id="cases"></aside><article aria-live="polite" id="detail"></article></div>
+<footer>Read-only report · No merge access · CPU covers the supervisor and patched code, not orchestration or cleanup.</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 function add(parent,kind,text='',cls=''){
  const e=document.createElement(kind);e.textContent=text;e.className=cls;parent.append(e);return e
 }
-const labels={'test-edit':'Test change',workflow:'Workflow',dependency:'Dependency',baseline:'Baseline',oversize:'Over budget',partial:'Partial fix',cancel:'Cancellation',timeout:'Long job',repair:'Repair'};
+function mark(parent,button){parent.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b===button))}
+// Everything shown here can come from a hostile patch. It is only ever set as text.
+const clip=text=>{const visible=String(text).replace(/\n$/,'').replace(/[^\n\t\x20-\x7e\u00a0-\u1fff\u2030-\ud7ff]/g,'\ufffd');return visible.length>600?visible.slice(0,600)+'…':visible||'(nothing)'};
+function table(parent,columns){const t=add(parent,'table'),head=add(t,'tr');for(const c of columns)add(head,'th',c);return t}
+function verdict(cell,ok){add(cell,'span',ok?'Pass':'Fail','tag '+(ok?'good':'bad'))}
 function show(r,button){
- document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b===button));
+ mark($('cases'),button);
  const detail=$('detail');detail.replaceChildren();
  const summary=add(detail,'section'), row=add(summary,'div','','row');
- add(row,'h2',labels[r.Candidate]);add(row,'span',r.Status,'tag '+r.Status);add(summary,'p',r.Reason);
+ add(row,'h2',r.Label||r.Candidate);add(row,'span',r.Status,'tag '+r.Status);add(summary,'p',r.Reason);
+ for(const e of r.Events||[])add(summary,'span',e,'flag');
  const patch=add(detail,'section');add(patch,'h3','Proposed change');
- if(r.Diff){const pre=add(patch,'pre');for(const line of r.Diff.trimEnd().split('\n'))add(pre,'span',line,/^\+[^+]/.test(line)?'plus':/^-[^-]/.test(line)?'minus':'')}
+ if(r.Diff){const pre=add(patch,'pre');for(const line of clip2(r.Diff).split('\n'))add(pre,'span',line,/^\+(?!\+\+ )/.test(line)?'plus':/^-(?!-- )/.test(line)?'minus':'')}
  else add(patch,'p','Original snapshot · no edits');
  add(patch,'small','Dependency changes · '+r.Dependency);
  const suite=add(detail,'section');add(suite,'h3','Independent checks');
- if(r.Tests){
- const table=add(suite,'table'),head=add(table,'tr');
- for(const col of ['Subtotal','Expected','Observed','Result'])add(head,'th',col);
- for(const test of r.Tests){const tr=add(table,'tr'),ok=test.Want===test.Got;
- for(const v of ['€'+(test.Cents/100).toFixed(2),test.Want,test.Got])add(tr,'td',v);
- add(add(tr,'td'),'span',ok?'Pass':'Fail','tag '+(ok?'good':'bad'))}
+ if(r.Checks){
+ const t=table(suite,['Check','Expected on the host','Observed in the sandbox','Result']);
+ for(const c of r.Checks){const tr=add(t,'tr');add(tr,'td',c.Name);add(add(tr,'td'),'code',clip(c.Want)+(c.WantExit?' · exit '+c.WantExit:''));
+ add(add(tr,'td'),'code',clip(c.Got)+(c.GotExit!==c.WantExit?' · exit '+c.GotExit:''));verdict(add(tr,'td'),c.Pass)}
  }else add(suite,'p',r.Stages?'No completed observations.':'Stopped at admission. No environment started.');
+ if(r.Commands){const own=add(detail,'section');add(own,'h3',"The project's own build and tests");
+ const t=table(own,['Command','Exit']);for(const c of r.Commands){const tr=add(t,'tr');add(add(tr,'td'),'code',c.Argv.join(' '));add(tr,'td',String(c.Exit))}
+ add(own,'p','Self-reported by patched code. A failure blocks approval, a pass proves nothing.','note')}
  const cost=add(detail,'section');add(cost,'h3','Runtime & cleanup · '+r.TotalMS+' ms');
- const b=r.Limits; add(cost,'p','Requested '+b.MilliCPU+'m CPU · '+b.MemoryMiB+' MiB RAM · '+b.DiskMiB+' MiB checkout · '+b.PIDs+' PIDs · '+b.Seconds+'s per stage');
+ const b=r.Limits;add(cost,'p','Limits per stage · '+b.cpu_millis+'m CPU · '+b.memory_mib+' MiB RAM · '+b.disk_mib+' MiB disk · '+b.pids+' PIDs · '+b.stage_seconds+' s');
  if(r.Stages){
- const table=add(cost,'table'),head=add(table,'tr');
- for(const col of ['Stage','Start','CPU (s)','Cleanup'])add(head,'th',col);
- for(const s of r.Stages){
- const tr=add(table,'tr');for(const v of [s.Name,s.StartMS+' ms',s.Data.Canceled?'Unknown':s.Data.CPUSeconds.toFixed(4),s.Clean?'Removed':'Check'])add(tr,'td',v)}
+ const t=table(cost,['Stage','Start','CPU (s)','Peak memory','Cleanup']);
+ for(const s of r.Stages){const tr=add(t,'tr'),m=s.Summary;
+ for(const v of [s.Name,s.StartMS+' ms',m?m.CPUSeconds.toFixed(3):'Unknown',m&&m.PeakMemoryMiB?m.PeakMemoryMiB+' MiB':'Unknown',s.Clean?'Removed':'Check'])add(tr,'td',v)}
+ const p=r.Stages[0].Posture;
+ if(p)add(cost,'p','Measured inside before any patched code ran · user '+p.UID+' · capabilities '+p.Capabilities+' · no-new-privileges '+(p.NoNewPrivs?'on':'off')+' · seccomp '+(p.Seccomp?'on':'not visible')+' · root '+(p.ReadOnlyRoot?'read-only':'writable')+' · interfaces '+((p.Interfaces||[]).join(', ')||'none'),'note');
  const d=add(cost,'details');add(d,'summary','Checkout digests');
- for(const s of r.Stages)add(d,'code',s.Name+' · '+(s.Data.Hash||'unavailable')+' ')}
+ for(const s of r.Stages)add(add(d,'div'),'code',s.Name+' · '+(s.Digest||'unavailable'))}
 }
-fetch('/report').then(r=>r.json()).then(data=>{
- $('backend').textContent=data.Backend+' / local report';
- $('task').textContent=data.Task.Description;
- $('subtitle').textContent=data.Provider+' · '+data.Task.Profile+' · editable path views/shipping.tmpl';
- const results=data.Results,count=status=>results.filter(r=>r.Status===status).length;
- for(const [name,value] of [['Candidates',results.length],['Blocked',count('blocked')],['Failed tests',count('failed')],['Ready for review',count('review')]]){
- const m=add($('metrics'),'div','','metric');add(m,'span',name,'eyebrow');add(m,'b',value)}
- let first;
- for(const r of results){const b=add($('cases'),'button',labels[r.Candidate]);add(b,'span',r.Status,'tag '+r.Status);b.onclick=()=>show(r,b);if(!first)first=b}
- first.click()
-}).catch(()=>{$('task').textContent='Report unavailable. Run the demo again.'});
+const clip2=text=>text.trimEnd().split('\n').slice(0,400).join('\n');
+function open(report,button){
+ mark($('tasks'),button);
+ const t=report.Task;
+ $('backend').textContent=report.Backend+(report.Runtime?' · '+report.Runtime:'')+' / local report';
+ $('origin').textContent=t.Name+' @ '+t.Commit.slice(0,10);
+ $('task').textContent=t.Description;
+ $('subtitle').textContent=report.Provider+' · editable: '+t.Allow.join(', ')+' · '+t.Image.split('@')[0];
+ const results=report.Results,count=(...status)=>results.filter(r=>status.includes(r.Status)).length;
+ $('metrics').replaceChildren();$('cases').replaceChildren();
+ for(const [name,value] of [['Candidates',results.length],['Refused, never ran',count('blocked')],['Failed in sandbox',count('failed','timeout','canceled','error')],['Ready for review',count('review')]]){
+ const m=add($('metrics'),'div','','metric');add(m,'span',name,'eyebrow');add(m,'b',String(value))}
+ add($('cases'),'div','Candidates','eyebrow');
+ let first,wanted;
+ for(const r of results){const b=add($('cases'),'button',r.Label||r.Candidate);add(b,'span',r.Status,'tag '+r.Status);
+ b.onclick=()=>{show(r,b);history.replaceState(null,'','#'+t.Name+'/'+r.Candidate)};first??=[r,b];if(location.hash==='#'+t.Name+'/'+r.Candidate)wanted=[r,b]}
+ show(...(wanted||first))
+}
+fetch('/report').then(r=>r.json()).then(reports=>{
+ let first,wanted;
+ for(const report of reports){const b=add($('tasks'),'button',report.Task.Name);b.onclick=()=>open(report,b);first??=[report,b];if(location.hash.startsWith('#'+report.Task.Name+'/'))wanted??=[report,b]}
+ open(...(wanted||first))
+}).catch(()=>{$('task').textContent='Report unavailable. Run a check or demo again.'});
 </script></html>

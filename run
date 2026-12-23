@@ -1,72 +1,128 @@
 #!/usr/bin/env bash
-# Usage: bash run [demo|kind|test|review|verify|import|inspect] [flags]
+# Usage: bash run help
 set -euo pipefail
 umask 077
+caller=$PWD
 cd "$(dirname "$0")"
-export GOTOOLCHAIN=local GOPROXY=off GOWORK=off
+root=$PWD
+export GOTOOLCHAIN=local GOPROXY=off GOWORK=off SANDBOX_ROOT="$root"
 scratch=$(mktemp -d)
 name="patch-$(od -An -N6 -tx1 /dev/urandom | tr -d ' ')"
-tag="review-local:$name"
 cluster=''
-image=''
 finish() {
   result=$?
   trap - EXIT
   if [[ -n "$cluster" ]]; then
     kind delete cluster --name "$name" --kubeconfig "$scratch/config" || result=1
   fi
-  if [[ -n "$image" ]]; then docker image rm "$tag" >/dev/null || result=1; fi
   rm -rf -- "$scratch"
   exit "$result"
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
-action=${1:-demo}
-if (($#)); then shift; fi
-case "$action" in
-  help|-h|--help)
-    echo 'bash run demo|kind [-case NAME] [-out DIR]    Run known outcomes'
-    echo 'bash run test|verify                         Tests or tests plus Docker'
-    echo 'bash run review [-out DIR]                   Read the last successful report'
-    echo 'bash run inspect -allow DIR < change.diff    Inspect Git scope only'
-    echo 'bash run import pull-request|automation < repair.diff'
-    exit ;;
-  verify|test)
-    [[ -z "$(gofmt -l .)" ]]
-    go vet ./...
-    python3 -B -m unittest discover -s cloud
-    go doc -all ./internal/shipping >"$scratch/doc"
-    go test -count=1 -race ./...
-    if [[ "$action" == test ]]; then exit; fi ;;
-  review|import|demo|kind|inspect) ;;
-  *) echo 'Usage: bash run [demo|kind|test|review|verify|import|inspect] [flags]'; exit 2 ;;
-esac
-go build -trimpath -o "$scratch/controller" .
-if [[ "$action" == verify ]]; then
-  bash ci/scope.sh "$scratch/controller"
-  if (($#)); then echo 'verify takes no arguments' >&2; exit 2; fi
-fi
-if [[ "$action" == inspect ]]; then "$scratch/controller" -inspect "$@"; exit; fi
-if [[ "$action" == review ]]; then "$scratch/controller" -serve "$@"; exit; fi
-echo "Preparing $name" >&2
-mkdir "$scratch/image"
-cp Dockerfile "$scratch/image"
-GOOS=linux CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$scratch/image/worker" ./worker
-docker build --network=none -q -t "$tag" "$scratch/image" >/dev/null
-image=1
-args=(-image "$tag")
-if [[ "$action" == kind ]]; then
+
+usage() {
+  cat <<'TEXT'
+Review a patch
+  bash run check -task FILE [-patch FILE] [-baseline] [-json]   diff on standard input by default
+  bash run init -repo DIR -image NAME -allow DIR -dir NEW       starter task for your repository
+  bash run review [-out DIR]                                    open saved reports in a browser
+  bash run inspect -allow DIR < change.diff                     path and hunk checks only, runs nothing
+  bash run import pull-request|automation [-task FILE] < diff   check with a declared origin label
+
+Bundled demonstrations
+  bash run demo [TASK ...|all] [-case NAME] [-jobs N]           shipping, more-itertools, go-humanize, containment
+  bash run fetch [TASK ...|all]                                 download pinned upstream snapshots
+  bash run kind [TASK] [-runtime gvisor]                        the same on a disposable Kubernetes cluster
+
+Development
+  bash run test                                                 unit tests, no Docker
+  bash run verify                                               unit tests, sandbox tests and every demonstration
+
+Options for check, demo and kind: -out DIR, -jobs N, -runtime NAME, -json
+Exit codes: 0 ready for a person to review, 1 failed checks, 2 usage, 3 refused before launch, 4 infrastructure
+TEXT
+}
+
+unit() {
+  [[ -z "$(gofmt -l .)" ]]
+  go vet ./...
+  GOOS=linux go vet ./...
+  python3 -B -m unittest discover -s cloud
+  go doc -all ./internal/patch >"$scratch/doc"
+  go test -count=1 -race ./...
+}
+
+build() {
+  go build -trimpath -o "$scratch/controller" .
+}
+
+# The worker must match the engine, which may differ from this machine.
+assets() {
+  export SANDBOX_ASSETS="$scratch/image"
+  mkdir "$scratch/image"
+  cp Dockerfile "$scratch/image"
+  arch=$(docker version --format '{{.Server.Arch}}')
+  GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags=-s -o "$scratch/image/" ./worker ./render
+}
+
+controller() {
+  (cd "$caller" && "$scratch/controller" "$@")
+}
+
+cluster_up() {
   export KUBECONFIG="$scratch/config"
   clusters=$(kind get clusters)
-  if grep -Fqx "$name" <<< "$clusters"; then exit 2; fi
+  if grep -Fqx "$name" <<<"$clusters"; then exit 2; fi
+  sed "s/podPidsLimit: .*/podPidsLimit: $(controller pids "$1")/" ci/kind.yaml >"$scratch/kind.yaml"
   cluster=1
-  kind create cluster --config ci/kind.yaml --name "$name" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
-  kind load docker-image "$tag" --name "$name"
+  kind create cluster --config "$scratch/kind.yaml" --name "$name" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
+  if [[ "$2" == gvisor ]]; then bash ci/gvisor.sh node "$name-control-plane"; fi
   kubectl --context "kind-$name" apply -f ci/isolation.yaml
-  args+=(-cluster "$name" -config "$scratch/config")
-fi
-if [[ "$action" == import ]]; then args+=(-provider "${1:?supply automation or pull-request}"); shift; fi
-"$scratch/controller" "${args[@]}" "$@"
-if [[ "$action" == verify ]]; then
-  "$scratch/controller" "${args[@]}" -out "$scratch/import" -provider pull-request <examples/repair.diff
-fi
+}
+
+action=${1:-help}
+if (($#)); then shift; fi
+case "$action" in
+  help|-h|--help) usage ;;
+  test)
+    unit ;;
+  verify)
+    if (($#)); then echo 'verify takes no arguments' >&2; exit 2; fi
+    unit
+    build
+    bash ci/scope.sh "$scratch/controller"
+    assets
+    bash ci/worker.sh
+    # A synthetic secret in this environment must not reach any hostile patch.
+    export DEPLOY_TOKEN="canary-$name"
+    controller demo all -out "$scratch/reports" -jobs 3
+    if grep -rqF "$DEPLOY_TOKEN" "$scratch/reports"; then echo 'A host secret reached the sandbox.' >&2; exit 1; fi
+    controller import pull-request -out "$scratch/reports" <examples/repair.diff ;;
+  init|inspect|fetch|cloud)
+    build
+    controller "$action" "$@" ;;
+  review)
+    build
+    controller serve "$@" ;;
+  check|import|demo)
+    build
+    assets
+    controller "$action" "$@" ;;
+  kind)
+    task=shipping
+    if (($#)) && [[ "$1" != -* ]]; then task=$1; shift; fi
+    build
+    assets
+    runtime=''
+    previous=''
+    for value in "$@"; do
+      if [[ "$previous" == -runtime ]]; then runtime=$value; fi
+      previous=$value
+    done
+    cluster_up "$task" "$runtime"
+    controller demo "$task" -cluster "$name" -config "$scratch/config" "$@" ;;
+  *)
+    usage >&2
+    exit 2 ;;
+esac

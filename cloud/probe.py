@@ -1,7 +1,6 @@
 """Opt-in replay on a dedicated GKE namespace or Azure session pool."""
 
 import argparse
-import base64
 import datetime
 import http.client
 import json
@@ -11,6 +10,9 @@ import signal
 import subprocess
 import sys
 import urllib.parse
+
+MAX_REQUEST = 64 << 10
+MAX_REPLY = 1 << 20
 
 
 def command(args, data=None, timeout=60):
@@ -130,22 +132,21 @@ def gke(args, data, name):
         (pod,) = pods["items"]
         if pod["spec"]["runtimeClassName"] != "gvisor":
             raise ValueError("wrong runtime")
-        encoded = base64.b64encode(data).rstrip(b"=").decode()
-        out = command(
+        # The diff travels on standard input, so it never appears in a process list.
+        return command(
             kube
             + [
                 "exec",
+                "-i",
                 pod["metadata"]["name"],
                 "-c",
                 "worker",
                 "--",
                 "/worker",
-                encoded,
-            ]
+                "run",
+            ],
+            data,
         )
-        if not out.startswith(b"START\n"):
-            raise ValueError("missing start")
-        return out.split(b"\n", 1)[1]
     finally:
         failed = False
         for kind in reversed(created):
@@ -161,6 +162,17 @@ def gke(args, data, name):
         )
         if failed or remaining:
             raise RuntimeError("cleanup not verified")
+
+
+def frames(output):
+    """Accept only JSON lines. The controller checks their token and order."""
+    lines = output.decode().splitlines()
+    if not lines or len(output) > MAX_REPLY:
+        raise ValueError("missing reply")
+    for line in lines:
+        if not isinstance(json.loads(line), dict):
+            raise ValueError("invalid reply")
+    return "\n".join(lines)
 
 
 def azure_host(endpoint):
@@ -223,8 +235,8 @@ def azure(args, data, name):
                 headers,
             )
             response = connection.getresponse()
-            result = response.read(8193)
-            if response.status != 200 or len(result) > 8192:
+            result = response.read(MAX_REPLY + 1)
+            if response.status != 200 or len(result) > MAX_REPLY:
                 raise RuntimeError("session request failed")
             return result
         finally:
@@ -250,11 +262,11 @@ def main():
     args = parser.parse_args()
     name = "review-" + secrets.token_hex(10)
     print("Probe", name, flush=True)
-    data = sys.stdin.buffer.read(4097)
-    if len(data) > 4096:
+    data = sys.stdin.buffer.read(MAX_REQUEST + 1)
+    if len(data) > MAX_REQUEST:
         raise ValueError()
     output = (gke if args.provider == "gke" else azure)(args, data, name)
-    print(json.dumps(json.loads(output)))
+    print(frames(output))
 
 
 if __name__ == "__main__":

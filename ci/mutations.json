@@ -1,0 +1,277 @@
+{
+  "unit": [
+    {
+      "file": "review.go",
+      "original": "if !p.Limits.Within(j.Task.Limits)",
+      "replacement": "if false",
+      "target": "TestProtectedBeforeLaunch"
+    },
+    {
+      "file": "review.go",
+      "original": "if err = j.Task.Scope().Check(changes); err != nil",
+      "replacement": "if false",
+      "target": "TestProtectedBeforeLaunch"
+    },
+    {
+      "file": "review.go",
+      "original": "k.Pass = k.Got == c.Want &&",
+      "replacement": "k.Pass =",
+      "target": "TestVerdictComesFromHostValues"
+    },
+    {
+      "file": "review.go",
+      "original": "ok = len(seen) == len(cases) && len(cases) > 0",
+      "replacement": "ok = true",
+      "target": "TestJudgeNeedsEveryObservation"
+    },
+    {
+      "file": "review.go",
+      "original": "&& s.Summary.SourceModified",
+      "replacement": "&& false",
+      "target": "TestVerdictComesFromHostValues"
+    },
+    {
+      "file": "review.go",
+      "original": "&& o.Leftovers == 0",
+      "replacement": "",
+      "target": "TestVerdictComesFromHostValues"
+    },
+    {
+      "file": "review.go",
+      "original": "case testsFailed:",
+      "replacement": "case testsFailed && false:",
+      "target": "TestVerdictComesFromHostValues"
+    },
+    {
+      "file": "review.go",
+      "original": "if !s.Clean",
+      "replacement": "if false",
+      "target": "TestBadEvidence"
+    },
+    {
+      "file": "review.go",
+      "original": "if s.Digest != digest",
+      "replacement": "if false && s.Digest != digest",
+      "target": "TestBadEvidence"
+    },
+    {
+      "file": "review.go",
+      "original": "protocol.Case{Argv: c.Argv, Stdin: c.Stdin}",
+      "replacement": "protocol.Case{Argv: append(c.Argv, c.Want), Stdin: c.Stdin}",
+      "target": "TestStagesAreIndependent"
+    },
+    {
+      "file": "runtime.go",
+      "original": "|| f.Token != req.Token",
+      "replacement": "",
+      "target": "TestControlChannel"
+    },
+    {
+      "file": "runtime.go",
+      "original": "--network=none",
+      "replacement": "--network=bridge",
+      "target": "TestRuntimeGuards"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"automountServiceAccountToken\": false",
+      "replacement": "\"automountServiceAccountToken\": true",
+      "target": "TestRuntimeGuards"
+    },
+    {
+      "file": "image.go",
+      "original": "|| len(volumes) > 0",
+      "replacement": "",
+      "target": "TestRuntimeGuards"
+    },
+    {
+      "file": "terminal.go",
+      "original": "unicode.IsPrint(r)",
+      "replacement": "(true || unicode.IsPrint(r))",
+      "target": "TestReportsAreSafeToRead"
+    },
+    {
+      "file": "dashboard.go",
+      "original": "if r.Host != host",
+      "replacement": "if false",
+      "target": "TestReportsAreSafeToRead"
+    },
+    {
+      "file": "main.go",
+      "original": "strings.Contains(all, \"escaped:\")",
+      "replacement": "false",
+      "target": "TestDemonstrationsFailLoudly"
+    },
+    {
+      "file": "internal/patch/scope.go",
+      "original": "if protected ||",
+      "replacement": "if false ||",
+      "target": "TestScope"
+    },
+    {
+      "file": "internal/patch/scope.go",
+      "original": "return within(c.Path, root)",
+      "replacement": "return true",
+      "target": "TestScope"
+    },
+    {
+      "file": "internal/patch/patch.go",
+      "original": "if !safePath.MatchString(old)",
+      "replacement": "if false",
+      "target": "TestParseRefusals"
+    },
+    {
+      "file": "internal/patch/patch.go",
+      "original": "|| lines[at] != l.Text",
+      "replacement": "",
+      "target": "TestApplyRequiresExactBase"
+    },
+    {
+      "file": "internal/patch/patch.go",
+      "original": "!matchesID(file.Data, c.NewID)",
+      "replacement": "false",
+      "target": "TestApplyRequiresExactBase"
+    },
+    {
+      "file": "internal/patch/tree.go",
+      "original": "os.Mkdir(dir, 0700)",
+      "replacement": "os.MkdirAll(dir, 0700)",
+      "target": "TestFreshCheckout"
+    },
+    {
+      "file": "internal/task/source.go",
+      "original": "if bytes.Equal(data, t.raw)",
+      "replacement": "if false",
+      "target": "TestExpectedValuesCannotBeInTheSnapshot"
+    },
+    {
+      "file": "internal/task/source.go",
+      "original": "\"GIT_NO_REPLACE_OBJECTS=1\", ",
+      "replacement": "",
+      "target": "TestSnapshotUsesOnlyTheCommit"
+    },
+    {
+      "file": "internal/task/task.go",
+      "original": "t.Image != BundledImage && !imagePattern.MatchString(t.Image)",
+      "replacement": "false",
+      "target": "TestLoadRejectsUnsafeTasks"
+    },
+    {
+      "file": "worker/main.go",
+      "original": "case !m.ReadOnlyRoot:",
+      "replacement": "case false:",
+      "target": "TestRefusesWeakSandbox"
+    },
+    {
+      "file": "worker/main.go",
+      "original": "sum.SourceModified = err != nil || after.Digest() != digest",
+      "replacement": "_ = after",
+      "target": "TestStageReportsWithoutJudging"
+    },
+    {
+      "file": "worker/serve.go",
+      "original": "if !used.CompareAndSwap(false, true)",
+      "replacement": "if false && !used.CompareAndSwap(false, true)",
+      "target": "TestSingleUseSession"
+    },
+    {
+      "file": "worker/serve.go",
+      "original": "|| c.Argv[0] != \"/render\"",
+      "replacement": "",
+      "target": "TestSingleUseSession"
+    }
+  ],
+  "sandbox": [
+    {
+      "file": "worker/platform_linux.go",
+      "original": "prctl(prSetDumpable, 0)",
+      "replacement": "nil",
+      "target": "TestLinuxSupervisorIsHidden",
+      "proof": "FAIL: TestLinuxSupervisorIsHidden"
+    },
+    {
+      "file": "worker/platform_linux.go",
+      "original": "rlimitMessageQueue: 0",
+      "replacement": "",
+      "target": "TestLinuxCommandLimits",
+      "proof": "FAIL: TestLinuxCommandLimits"
+    },
+    {
+      "file": "worker/platform_linux.go",
+      "original": "prctl(prSetDumpable, 0)",
+      "replacement": "nil",
+      "target": "forge-protocol",
+      "proof": "unsigned data on the control channel"
+    },
+    {
+      "file": "worker/platform_linux.go",
+      "original": "prctl(prSetDumpable, 0)",
+      "replacement": "nil",
+      "target": "steal-secrets",
+      "proof": "it escaped"
+    },
+    {
+      "file": "runtime.go",
+      "original": "--network=none",
+      "replacement": "--network=bridge",
+      "target": "control",
+      "proof": "refusing to run with a network interface"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"--read-only\", ",
+      "replacement": "",
+      "target": "control",
+      "proof": "refusing to run on a writable root"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"--cap-drop=ALL\", ",
+      "replacement": "",
+      "target": "control",
+      "proof": "refusing to run with capabilities"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"--security-opt=no-new-privileges\", ",
+      "replacement": "",
+      "target": "control",
+      "proof": "refusing to run without no-new-privileges"
+    },
+    {
+      "file": "runtime.go",
+      "original": "\"--security-opt=no-new-privileges\"",
+      "replacement": "\"--security-opt=no-new-privileges\", \"--security-opt=seccomp=unconfined\"",
+      "target": "control",
+      "proof": "refusing to run without a seccomp"
+    },
+    {
+      "file": "runtime.go",
+      "original": "fmt.Sprintf(\"--pids-limit=%d\", b.PIDs)",
+      "replacement": "\"--pids-limit=600\", \"--memory=1g\", \"--memory-swap=1g\"",
+      "target": "fork-bomb",
+      "proof": "it escaped"
+    },
+    {
+      "file": "runtime.go",
+      "original": "fmt.Sprintf(\"--pids-limit=%d\", b.PIDs)",
+      "replacement": "\"--pids-limit=48\", \"--memory=700m\", \"--memory-swap=700m\"",
+      "target": "memory-hog",
+      "proof": "it escaped"
+    },
+    {
+      "file": "runtime.go",
+      "original": "access, b.DiskMiB, inodes(b))",
+      "replacement": "access, 256, 65536)",
+      "target": "disk-filler",
+      "proof": "missing evidence"
+    },
+    {
+      "file": "review.go",
+      "original": "slices.Concat(j.Task.Build, j.Task.Checks.Prepare)",
+      "replacement": "slices.Concat(j.Task.Build, j.Task.Test)",
+      "target": "carry-over",
+      "proof": "it escaped"
+    }
+  ]
+}

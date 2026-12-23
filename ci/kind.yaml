@@ -6,3 +6,4 @@ nodes:
       - |
         kind: KubeletConfiguration
         podPidsLimit: 32
+        singleProcessOOMKill: true

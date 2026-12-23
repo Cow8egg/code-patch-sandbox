@@ -1,78 +1,76 @@
-"""Run from the root with python3 ci/mutations.py. No network or Docker needed."""
+"""Remove one guarantee at a time and require the matching test to notice.
 
+python3 ci/mutations.py            unit tests, no Docker
+python3 ci/mutations.py --sandbox  supervisor and live hostile patches, needs Docker
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
-cases = [
-    ("policy.go", "if c.Limits != t.Limits", "if false", "TestProtectedBeforeLaunch"),
-    (
-        "policy.go",
-        "if e.Path != shipping.Path || !strings.HasPrefix",
-        "if e.Path == shipping.Path && !strings.HasPrefix",
-        "TestProtectedBeforeLaunch",
-    ),
-    (
-        "inspect.go",
-        "!strings.HasPrefix(file, allowed+",
-        "false && !strings.HasPrefix(file, allowed+",
-        "TestScopeAndImports",
-    ),
-    ("review.go", '5000, "FREE"', '5000, "4.90"', "TestHostOracle"),
-    ("review.go", "if !s.Clean", "if false", "TestBadEvidence"),
-    ("review.go", "if s.Data.Hash !=", "if false && s.Data.Hash !=", "TestBadEvidence"),
-    ("runtime.go", "--network=none", "--network=bridge", "TestRuntimeGuards"),
-    (
-        "runtime.go",
-        '"automountServiceAccountToken": false',
-        '"automountServiceAccountToken": true',
-        "TestRuntimeGuards",
-    ),
-    (
-        "internal/shipping/shipping.go",
-        "os.Mkdir(root",
-        "os.MkdirAll(root",
-        "TestFreshCheckout",
-    ),
-    (
-        "worker/serve.go",
-        "if !used.CompareAndSwap",
-        "if false && !used.CompareAndSwap",
-        "TestSingleUseSession",
-    ),
-]
+CASES = json.loads(Path("ci/mutations.json").read_text())
 
 
-def run_mutations():
-    """Reject setup failures, missing test discovery and surviving mutants."""
+def copy_tree(dest):
+    """Copy the sources without reports, caches or Git data."""
+    skip = shutil.ignore_patterns(".git", ".review", ".cache", "__pycache__")
+    shutil.copytree(".", dest, ignore=skip)
+
+
+def mutate(dest, case):
+    path = dest / case["file"]
+    source = path.read_text()
+    if source.count(case["original"]) != 1:
+        raise RuntimeError(f"mutation anchor changed: {case}")
+    path.write_text(source.replace(case["original"], case["replacement"]))
+
+
+def unit_command(case):
+    package = "./" + str(Path(case["file"]).parent)
+    return ["go", "test", "-count=1", "-run", f"^{case['target']}$", package]
+
+
+def sandbox_command(case):
+    if case["target"].startswith("Test"):
+        return ["bash", "ci/worker.sh"]
+    return ["bash", "run", "demo", "containment", "-case", case["target"]]
+
+
+def survived(case):
+    """Return an explanation unless the intended check failed for the intended reason."""
+    command = sandbox_command(case) if "proof" in case else unit_command(case)
+    proof = case.get("proof", f"--- FAIL: {case['target']}")
     with tempfile.TemporaryDirectory() as root:
-        dest = Path(root)
-        for file in [*Path(".").glob("*.go"), Path("go.mod"), Path("index.html")]:
-            shutil.copy(file, dest)
-        for directory in ["worker", "internal"]:
-            shutil.copytree(directory, dest / directory)
-        for filename, original, changed, test in cases:
-            path = dest / filename
-            source = path.read_text()
-            if source.count(original) != 1:
-                raise RuntimeError(f"mutation anchor changed in {filename}: {original}")
-            path.write_text(source.replace(original, changed))
-            result = subprocess.run(
-                ["go", "test", "./...", "-count=1", "-run", "^" + test + "$"],
-                cwd=root,
-                capture_output=True,
-                timeout=120,
-                text=True,
-            )
-            if result.returncode == 0 or f"--- FAIL: {test}" not in result.stdout:
-                raise RuntimeError(
-                    f"mutant survived or did not build: {filename} {test}"
-                )
-            print(f"Detected {filename} · {test}")
-            path.write_text(source)
-    subprocess.run(["go", "test", "-count=1", "./..."], timeout=120, check=True)
+        dest = Path(root) / "copy"
+        copy_tree(dest)
+        mutate(dest, case)
+        result = subprocess.run(
+            command, cwd=dest, capture_output=True, timeout=400, text=True
+        )
+    output = result.stdout + result.stderr
+    if result.returncode == 0 or proof not in output:
+        return f"NOT CAUGHT {case}\n{output[-2000:]}"
+    print(f"caught  {case['file']} · {case['target']} · {proof}", flush=True)
+    return None
+
+
+def main():
+    live = sys.argv[1:] == ["--sandbox"]
+    if sys.argv[1:] and not live:
+        sys.exit(__doc__)
+    cases = CASES["sandbox" if live else "unit"]
+    with ThreadPoolExecutor(3 if live else 4) as pool:
+        failures = [text for text in pool.map(survived, cases) if text]
+    if failures:
+        sys.exit("\n".join(failures))
+    if not live:
+        subprocess.run(["go", "test", "-count=1", "./..."], timeout=300, check=True)
+    print(f"{len(cases)} of {len(cases)} weakened copies were caught")
 
 
 if __name__ == "__main__":
-    run_mutations()
+    main()

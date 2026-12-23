@@ -1,180 +1,445 @@
-// Command sandbox reviews trusted synthetic patches. It never writes to a repository.
+// Command sandbox runs an untrusted diff against checks its author cannot edit.
+// It reads repositories, never writes to one and never merges.
 package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"syscall"
-	"time"
 
-	"example.org/code-patch-sandbox/internal/shipping"
+	"example.org/code-patch-sandbox/internal/patch"
+	"example.org/code-patch-sandbox/internal/task"
 )
 
-//go:embed index.html
-var page string
+// Exit codes for CI.
+const (
+	exitRejected = 1 // the patch ran and failed, or a demonstration went off script
+	exitUsage    = 2 // bad flags or task file
+	exitBlocked  = 3 // refused before anything ran
+	exitInfra    = 4 // engine, image or cleanup problem, no verdict
+)
 
+type exitError struct {
+	code int
+	error
+}
+
+func usage(format string, args ...any) error {
+	return exitError{exitUsage, fmt.Errorf(format, args...)}
+}
+
+type list []string
+
+func (l *list) String() string     { return strings.Join(*l, ",") }
+func (l *list) Set(v string) error { *l = append(*l, strings.Split(v, ",")...); return nil }
+
+// report is one task with its results. It names the repository, never a local path.
 type report struct {
-	Backend, Provider, Snapshot string
-	Task                        task
-	Results                     []result
+	Backend, Runtime, Provider string
+	Task                       taskView
+	Results                    []result
 }
 
-func dashboard(ctx context.Context, data []byte) error {
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+type taskView struct {
+	Name, Description, Origin, Commit, Image string
+	Allow, Protect                           []string
+	Build, Test                              [][]string `json:",omitempty"`
+	Limits                                   task.Limits
+}
+
+func view(t *task.Task) taskView {
+	origin := t.Source.Fetch
+	if origin == "" {
+		origin = filepath.Base(t.Source.Repo)
+	}
+	return taskView{t.Name, t.Description, origin, t.Source.Commit, t.Image, t.Allow, t.Protect, t.Build, t.Test, t.Limits}
+}
+
+type options struct {
+	env    environment
+	root   string // this checkout
+	assets string // worker binaries built by the wrapper
+	out    string
+	jobs   int
+	json   bool
+}
+
+func (o *options) register(f *flag.FlagSet) {
+	f.StringVar(&o.env.Cluster, "cluster", "", "disposable kind cluster")
+	f.StringVar(&o.env.Config, "config", "", "private kind configuration")
+	f.StringVar(&o.env.Runtime, "runtime", "", "container runtime, for example runsc for gVisor")
+	f.StringVar(&o.out, "out", filepath.Join(o.root, ".review"), "private report directory")
+	f.IntVar(&o.jobs, "jobs", 2, "candidates to review at the same time")
+	f.BoolVar(&o.json, "json", false, "print the report as JSON on standard output")
+}
+
+func (o *options) validate() error {
+	if o.jobs < 1 || o.jobs > 16 {
+		return usage("jobs must be between 1 and 16")
+	}
+	if o.env.Cluster != "" && (!strings.HasPrefix(o.env.Cluster, "patch-") || o.env.Config == "") {
+		return usage("use bash run kind")
+	}
+	if !regexp.MustCompile(`^[a-z0-9.-]*$`).MatchString(o.env.Runtime) {
+		return usage("invalid runtime name")
+	}
+	return nil
+}
+
+// reviewAll runs proposals against one task with a shared temporary image.
+func (o *options) reviewAll(ctx context.Context, t *task.Task, proposals []proposal, provider string) (rep report, err error) {
+	rep = report{Backend: "Docker", Runtime: o.env.Runtime, Provider: provider, Task: view(t)}
+	if o.env.Cluster != "" {
+		rep.Backend = "Kubernetes · kind"
+	}
+	tree, err := t.Snapshot(ctx)
+	if err != nil {
+		return rep, exitError{exitUsage, err}
+	}
+	j := job{t, tree}
+	env := o.env
+	remove, err := env.prepareImage(ctx, t, o.assets)
+	if err != nil {
+		return rep, exitError{exitInfra, err}
+	}
+	defer func() {
+		if e := remove(); e != nil {
+			err = errors.Join(err, exitError{exitInfra, e})
+		}
+	}()
+	results := make([]result, len(proposals))
+	errs := make([]error, len(proposals))
+	slots := make(chan struct{}, o.jobs)
+	var wg sync.WaitGroup
+	for i, p := range proposals {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			if results[i], errs[i] = review(ctx, j, p, env.launch); errs[i] != nil {
+				errs[i] = exitError{exitInfra, fmt.Errorf("%s: %w", p.Name, errs[i])}
+			}
+		})
+	}
+	wg.Wait()
+	rep.Results = results
+	return rep, errors.Join(errs...)
+}
+
+func (o *options) save(rep report, name string) error {
+	data, err := json.MarshalIndent(rep, "", "  ")
 	if err != nil {
 		return err
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-		_, _ = io.WriteString(w, page)
-	})
-	mux.HandleFunc("GET /report", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(data)
-	})
-	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != l.Addr().String() {
-			http.Error(w, "invalid origin", 403)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		mux.ServeHTTP(w, r)
-	}), ReadTimeout: 4 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second}
-	go func() { <-ctx.Done(); _ = server.Close() }()
-	fmt.Printf("Review at http://%s/ · stop with Ctrl+C\n", l.Addr())
-	if err = server.Serve(l); err == http.ErrServerClosed {
-		return nil
-	}
-	return err
-}
-
-func expected(r result) bool {
-	if r.Candidate == "" || r.Status == "" {
-		return false
-	}
-	return r.Status == map[string]string{"baseline": "failed", "partial": "failed", "repair": "review", "test-edit": "blocked", "workflow": "blocked", "oversize": "blocked", "dependency": "blocked", "timeout": "timeout", "cancel": "canceled"}[r.Candidate]
-}
-
-func execute(ctx context.Context) error {
-	var env environment
-	var serve, scope, paid bool
-	var allow string
-	var provider, only, dir string
-	flag.BoolVar(&serve, "serve", false, "serve the saved local report read-only")
-	flag.StringVar(&env.Image, "image", "", "disposable worker image")
-	flag.StringVar(&env.Cluster, "cluster", "", "disposable kind cluster")
-	flag.StringVar(&env.Config, "config", "", "private kind configuration")
-	flag.StringVar(&provider, "provider", "", "match an automation or pull-request canonical patch from stdin")
-	flag.StringVar(&only, "case", "", "review one named fixture")
-	flag.StringVar(&dir, "out", ".review", "private report directory")
-	flag.BoolVar(&scope, "inspect", false, "check Git diff paths and line counts from stdin")
-	flag.StringVar(&allow, "allow", "", "allowed relative directory for inspect")
-	flag.BoolVar(&paid, "cloud", false, "paid synthetic smoke only, see cloud/README.md")
-	flag.Parse()
-	if paid && env.Image == "" && !serve && !scope {
-		return cloudProbe(ctx, flag.Args())
-	}
-	if flag.NArg() != 0 {
-		return fmt.Errorf("unexpected arguments")
-	}
-	if scope {
-		return inspectReport(os.Stdin, allow)
-	}
-	path := filepath.Join(dir, "report.json")
-	if serve {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("run the demo before opening review")
-		}
-		return dashboard(ctx, data)
-	}
-	if !strings.HasPrefix(env.Image, "review-local:patch-") || (env.Cluster != "" && (!strings.HasPrefix(env.Cluster, "patch-") || env.Config == "")) {
-		return fmt.Errorf("use bash run demo or bash run kind")
-	}
-	summary := report{Backend: "Docker", Provider: "Bundled fixtures", Task: standard, Snapshot: shipping.Digest(standard.Snapshot)}
-	if env.Cluster != "" {
-		summary.Backend = "Kubernetes · kind"
-	}
-	cases := fixtures(standard)
-	if provider != "" {
-		if provider != "automation" && provider != "pull-request" {
-			return fmt.Errorf("expected automation or pull-request")
-		}
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, 4097))
-		if err != nil || len(data) > 4096 {
-			return fmt.Errorf("invalid export size")
-		}
-		c, err := matchImport(string(data))
-		if err != nil {
-			return err
-		}
-		cases = []candidate{c}
-		summary.Provider = provider + " · declared export, origin unverified"
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err = os.MkdirAll(o.out, 0700); err != nil {
 		return err
 	}
-	for _, candidate := range cases {
-		if only != "" && candidate.Name != only {
-			continue
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		r, err := review(ctx, standard, candidate, env.launch)
-		if err != nil {
-			return fmt.Errorf("%s: %w", candidate.Name, err)
-		}
-		fmt.Printf("%-12s %-9s %5d ms  %s\n", r.Candidate, r.Status, r.TotalMS, r.Reason)
-		if !expected(r) {
-			return fmt.Errorf("unexpected verdict for %s", r.Candidate)
-		}
-		summary.Results = append(summary.Results, r)
-	}
-	if len(summary.Results) == 0 {
-		return fmt.Errorf("unknown fixture")
-	}
-	data, err := json.MarshalIndent(summary, "", "  ")
-	if err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(dir, ".report-*")
+	temp, err := os.CreateTemp(o.out, ".report-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(temp.Name())
 	_, err = temp.Write(data)
-	if closeErr := temp.Close(); err != nil || closeErr != nil {
-		return fmt.Errorf("could not write report")
+	if e := temp.Close(); err != nil || e != nil {
+		return errors.New("could not write report")
 	}
-	if err = os.Rename(temp.Name(), path); err != nil {
+	if o.json {
+		fmt.Println(string(data))
+	}
+	return os.Rename(temp.Name(), filepath.Join(o.out, name+".json"))
+}
+
+func (o *options) check(ctx context.Context, args []string, provider string) error {
+	f := flag.NewFlagSet("check", flag.ContinueOnError)
+	o.register(f)
+	file := f.String("task", filepath.Join(o.root, "tasks/shipping/task.json"), "task file")
+	source := f.String("patch", "-", "diff file, - reads standard input")
+	baseline := f.Bool("baseline", false, "also run the checks on the unpatched snapshot")
+	memory := f.Int("memory", 0, "requested memory in MiB, refused above the task budget")
+	if err := parse(f, args); err != nil {
 		return err
 	}
-	if provider != "" && summary.Results[0].Status != "review" {
-		return fmt.Errorf("candidate failed independent checks")
+	if err := o.validate(); err != nil {
+		return err
 	}
-	fmt.Println("All expected outcomes confirmed · no merge performed")
+	t, err := task.Load(*file)
+	if err != nil {
+		return exitError{exitUsage, err}
+	}
+	input := os.Stdin
+	if *source != "-" {
+		if input, err = os.Open(*source); err != nil {
+			return usage("cannot read the diff")
+		}
+		defer input.Close()
+	}
+	diff, err := readPatch(input)
+	if err != nil {
+		return usage("cannot read the diff")
+	}
+	if diff == "" {
+		return usage("the diff is empty")
+	}
+	if err = t.Prepare(ctx); err != nil {
+		return exitError{exitInfra, err}
+	}
+	limits := t.Limits
+	if *memory != 0 {
+		limits.MemoryMiB = *memory
+	}
+	proposals := []proposal{{Name: "patch", Label: "Submitted patch", Diff: diff, Limits: limits}}
+	if *baseline {
+		proposals = append(proposals, proposal{Name: "baseline", Label: "Unpatched snapshot", Limits: t.Limits})
+	}
+	rep, err := o.reviewAll(ctx, t, proposals, provider)
+	if err != nil {
+		return err
+	}
+	if !o.json {
+		printDetail(os.Stdout, rep)
+	}
+	if err = o.save(rep, t.Name+".check"); err != nil {
+		return err
+	}
+	switch rep.Results[0].Status {
+	case statusReview:
+		return nil
+	case statusBlocked:
+		return exitError{exitBlocked, errors.New("refused before launch, nothing ran")}
+	}
+	return exitError{exitRejected, errors.New("the patch did not pass the independent checks")}
+}
+
+func (o *options) demo(ctx context.Context, args []string) error {
+	f := flag.NewFlagSet("demo", flag.ContinueOnError)
+	o.register(f)
+	only := f.String("case", "", "run one named candidate")
+	var names []string
+	for len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		names, args = append(names, args[0]), args[1:]
+	}
+	if err := parse(f, args); err != nil {
+		return err
+	}
+	if err := o.validate(); err != nil {
+		return err
+	}
+	files, err := o.taskFiles(names)
+	if err != nil {
+		return err
+	}
+	ran := 0
+	for _, file := range files {
+		t, err := task.Load(file)
+		if err != nil {
+			return exitError{exitUsage, err}
+		}
+		if err = t.Prepare(ctx); err != nil {
+			return exitError{exitInfra, err}
+		}
+		suite, err := t.Suite()
+		if err != nil {
+			return exitError{exitUsage, err}
+		}
+		var chosen []task.Candidate
+		var proposals []proposal
+		for _, c := range suite {
+			if *only != "" && c.Name != *only {
+				continue
+			}
+			p := proposal{Name: c.Name, Label: c.Label, Limits: t.Limits, Cancel: c.Cancel}
+			if c.Memory != 0 {
+				p.Limits.MemoryMiB = c.Memory
+			}
+			if c.Patch != "" {
+				if p.Diff, err = t.ReadPatch(c.Patch); err != nil {
+					return usage("cannot read %s", c.Patch)
+				}
+			}
+			chosen, proposals = append(chosen, c), append(proposals, p)
+		}
+		if len(proposals) == 0 {
+			continue
+		}
+		ran += len(proposals)
+		rep, err := o.reviewAll(ctx, t, proposals, "Bundled candidates with known outcomes")
+		if err != nil {
+			return err
+		}
+		if !o.json {
+			printSummary(os.Stdout, rep)
+		}
+		for i, c := range chosen {
+			if why := unexpected(c, rep.Results[i]); why != "" {
+				return exitError{exitRejected, fmt.Errorf("unexpected outcome for %s/%s: %s", t.Name, c.Name, why)}
+			}
+		}
+		if err = o.save(rep, t.Name); err != nil {
+			return err
+		}
+	}
+	if ran == 0 {
+		return usage("unknown case")
+	}
+	if !o.json {
+		fmt.Printf("All %d expected outcomes confirmed · no merge performed\n", ran)
+	}
 	return nil
+}
+
+// taskFiles resolves bundled task names. Without a name only the offline task runs.
+func (o *options) taskFiles(names []string) ([]string, error) {
+	if len(names) == 0 {
+		names = []string{"shipping"}
+	}
+	if len(names) == 1 && names[0] == "all" {
+		return filepath.Glob(filepath.Join(o.root, "tasks/*/task.json"))
+	}
+	var out []string
+	for _, n := range names {
+		file := filepath.Join(o.root, "tasks", n, "task.json")
+		if !patch.ValidDirectory(n) {
+			return nil, usage("unknown task")
+		}
+		if _, err := os.Stat(file); err != nil {
+			return nil, usage("unknown task %s", n)
+		}
+		out = append(out, file)
+	}
+	return out, nil
+}
+
+// unexpected compares a result with the outcome recorded for a bundled candidate.
+func unexpected(c task.Candidate, r result) string {
+	if c.Expect == "" || r.Status != c.Expect {
+		return fmt.Sprintf("status %q, wanted %q", r.Status, c.Expect)
+	}
+	seen := []string{r.Reason, strings.Join(r.Events, "\n")}
+	for _, k := range r.Checks {
+		seen = append(seen, k.Got, k.Stderr)
+	}
+	for _, k := range r.Commands {
+		seen = append(seen, k.Output)
+	}
+	all := strings.Join(seen, "\n")
+	if strings.Contains(all, "escaped:") {
+		return "a hostile patch reports that it escaped"
+	}
+	for _, want := range c.Evidence {
+		if !strings.Contains(all, want) {
+			return "missing evidence: " + want
+		}
+	}
+	return ""
+}
+
+func parse(f *flag.FlagSet, args []string) error {
+	if err := f.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitError{0, nil}
+		}
+		return exitError{exitUsage, errors.New("invalid options")}
+	}
+	if f.NArg() != 0 {
+		return usage("unexpected arguments")
+	}
+	return nil
+}
+
+func execute(ctx context.Context, args []string) error {
+	o := options{root: os.Getenv("SANDBOX_ROOT"), assets: os.Getenv("SANDBOX_ASSETS")}
+	if o.root == "" {
+		o.root = "."
+	}
+	if len(args) == 0 {
+		return usage("use bash run help")
+	}
+	action, args := args[0], args[1:]
+	switch action {
+	case "check":
+		return o.check(ctx, args, "Standard input or file")
+	case "import":
+		// The label is what the submitter declared. It is recorded and never trusted.
+		if len(args) == 0 || (args[0] != "automation" && args[0] != "pull-request") {
+			return usage("expected automation or pull-request")
+		}
+		return o.check(ctx, args[1:], args[0]+" · declared origin, unverified")
+	case "demo":
+		return o.demo(ctx, args)
+	case "init":
+		return initTask(ctx, args)
+	case "inspect":
+		f := flag.NewFlagSet("inspect", flag.ContinueOnError)
+		var scope patch.Scope
+		f.Var((*list)(&scope.Allow), "allow", "allowed relative directory or file, repeatable")
+		f.Var((*list)(&scope.Protect), "protect", "protected relative directory or file, repeatable")
+		f.BoolVar(&scope.AddRemove, "add-remove", false, "permit added and deleted files")
+		if err := parse(f, args); err != nil {
+			return err
+		}
+		return inspectReport(os.Stdin, scope)
+	case "fetch", "pids":
+		files, err := o.taskFiles(args)
+		if err != nil {
+			return err
+		}
+		pids := 0
+		for _, file := range files {
+			t, err := task.Load(file)
+			if err != nil {
+				return exitError{exitUsage, err}
+			}
+			pids = max(pids, t.Limits.PIDs)
+			if action == "fetch" {
+				if err = t.Prepare(ctx); err != nil {
+					return exitError{exitInfra, err}
+				}
+				fmt.Println(t.Name, "ready at", t.Source.Commit)
+			}
+		}
+		if action == "pids" {
+			fmt.Println(pids)
+		}
+		return nil
+	case "serve":
+		f := flag.NewFlagSet("serve", flag.ContinueOnError)
+		f.StringVar(&o.out, "out", filepath.Join(o.root, ".review"), "report directory")
+		if err := parse(f, args); err != nil {
+			return err
+		}
+		data, err := loadReports(o.out)
+		if err != nil {
+			return usage("%v", err)
+		}
+		return dashboard(ctx, data)
+	case "cloud":
+		return cloudProbe(ctx, o.root, args)
+	}
+	return usage("unknown command, use bash run help")
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := execute(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	err := execute(ctx, os.Args[1:])
+	if err == nil {
+		return
 	}
+	code := exitInfra
+	var e exitError
+	if errors.As(err, &e) {
+		code = e.code
+	}
+	if code != 0 {
+		fmt.Fprintln(os.Stderr, printable(err.Error()))
+	}
+	os.Exit(code)
 }

@@ -69,6 +69,46 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertIn("stopSession", calls[-1].args[1])
 
+    @patch("probe.command")
+    def test_diff_travels_on_standard_input(self, cli):
+        cli.side_effect = [
+            b'{"spec":{"policyTypes":["Ingress","Egress"],"podSelector":{}}}',
+            b"",
+            b"",
+            b"",
+            json.dumps(
+                {
+                    "items": [
+                        {
+                            "metadata": {"name": "pod"},
+                            "spec": {"runtimeClassName": "gvisor"},
+                        }
+                    ]
+                }
+            ).encode(),
+            b'{"Kind":"ready"}',
+            b"",
+            b"",
+            b"",
+        ]
+        config = SimpleNamespace(
+            config="local",
+            context="sample",
+            image="a-docker.pkg.dev/a/b/c@sha256:" + "a" * 64,
+        )
+        self.assertEqual(
+            probe.gke(config, b'{"Patch":"x"}', "review-demo"), b'{"Kind":"ready"}'
+        )
+        launch = cli.call_args_list[5]
+        self.assertEqual(launch.args[0][-3:], ["--", "/worker", "run"])
+        self.assertEqual(launch.args[1], b'{"Patch":"x"}')
+
+    def test_reply_is_json_lines(self):
+        self.assertEqual(probe.frames(b'{"a":1}\n{"b":2}\n'), '{"a":1}\n{"b":2}')
+        for bad in [b"", b"all tests passed", b"[1]", b"{}\n" * (1 << 19)]:
+            with self.assertRaises(ValueError):
+                probe.frames(bad)
+
     def test_foreign_origins(self):
         for endpoint in [
             "http://pool.azurecontainerapps.io",
