@@ -1,0 +1,9 @@
+.review/
+*.tfstate*
+*.tfplan
+.terraform/
+.env
+*.pem
+*.key
+.DS_Store
+__pycache__/

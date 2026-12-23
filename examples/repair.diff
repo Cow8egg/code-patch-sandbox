@@ -1,0 +1,7 @@
+diff --git a/views/shipping.tmpl b/views/shipping.tmpl
+index ef4a111..dedc6e0 100644
+--- a/views/shipping.tmpl
++++ b/views/shipping.tmpl
+@@ -1 +1 @@
+-{{if gt . 5000}}FREE{{else}}4.90{{end}}
++{{if ge . 5000}}FREE{{else}}4.90{{end}}

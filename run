@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Usage: bash run [demo|kind|test|review|verify|import|inspect] [flags]
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+export GOTOOLCHAIN=local GOPROXY=off GOWORK=off
+scratch=$(mktemp -d)
+name="patch-$(od -An -N6 -tx1 /dev/urandom | tr -d ' ')"
+tag="review-local:$name"
+cluster=''
+image=''
+finish() {
+  result=$?
+  trap - EXIT
+  if [[ -n "$cluster" ]]; then
+    kind delete cluster --name "$name" --kubeconfig "$scratch/config" || result=1
+  fi
+  if [[ -n "$image" ]]; then docker image rm "$tag" >/dev/null || result=1; fi
+  rm -rf -- "$scratch"
+  exit "$result"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+action=${1:-demo}
+if (($#)); then shift; fi
+case "$action" in
+  help|-h|--help)
+    echo 'bash run demo|kind [-case NAME] [-out DIR]    Run known outcomes'
+    echo 'bash run test|verify                         Tests or tests plus Docker'
+    echo 'bash run review [-out DIR]                   Read the last successful report'
+    echo 'bash run inspect -allow DIR < change.diff    Inspect Git scope only'
+    echo 'bash run import pull-request|automation < repair.diff'
+    exit ;;
+  verify|test)
+    [[ -z "$(gofmt -l .)" ]]
+    go vet ./...
+    python3 -B -m unittest discover -s cloud
+    go doc -all ./internal/shipping >"$scratch/doc"
+    go test -count=1 -race ./...
+    if [[ "$action" == test ]]; then exit; fi ;;
+  review|import|demo|kind|inspect) ;;
+  *) echo 'Usage: bash run [demo|kind|test|review|verify|import|inspect] [flags]'; exit 2 ;;
+esac
+go build -trimpath -o "$scratch/controller" .
+if [[ "$action" == verify ]]; then
+  bash ci/scope.sh "$scratch/controller"
+  if (($#)); then echo 'verify takes no arguments' >&2; exit 2; fi
+fi
+if [[ "$action" == inspect ]]; then "$scratch/controller" -inspect "$@"; exit; fi
+if [[ "$action" == review ]]; then "$scratch/controller" -serve "$@"; exit; fi
+echo "Preparing $name" >&2
+mkdir "$scratch/image"
+cp Dockerfile "$scratch/image"
+GOOS=linux CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$scratch/image/worker" ./worker
+docker build --network=none -q -t "$tag" "$scratch/image" >/dev/null
+image=1
+args=(-image "$tag")
+if [[ "$action" == kind ]]; then
+  export KUBECONFIG="$scratch/config"
+  clusters=$(kind get clusters)
+  if grep -Fqx "$name" <<< "$clusters"; then exit 2; fi
+  cluster=1
+  kind create cluster --config ci/kind.yaml --name "$name" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
+  kind load docker-image "$tag" --name "$name"
+  kubectl --context "kind-$name" apply -f ci/isolation.yaml
+  args+=(-cluster "$name" -config "$scratch/config")
+fi
+if [[ "$action" == import ]]; then args+=(-provider "${1:?supply automation or pull-request}"); shift; fi
+"$scratch/controller" "${args[@]}" "$@"
+if [[ "$action" == verify ]]; then
+  "$scratch/controller" "${args[@]}" -out "$scratch/import" -provider pull-request <examples/repair.diff
+fi

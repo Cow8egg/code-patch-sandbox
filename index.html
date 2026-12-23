@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patch review · Shipping</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142737;background:#f3f5f7;font:15px/1.5 system-ui,sans-serif}
+header{background:#102835;color:white}header div,main{max-width:1180px;margin:auto;padding:20px 30px}
+header div,.row,button,.metric{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header b{font-size:19px;letter-spacing:-.4px}header b::before{content:"±";background:#9df2c9;color:#102835;border-radius:6px;padding:1px 8px;margin-right:10px}
+header span{font-size:13px;color:#c3d6e0}.eyebrow,th{font:600 11px/1.5 system-ui;letter-spacing:1.35px;text-transform:uppercase;color:#546a7a}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;letter-spacing:-1px;margin:9px 0}
+h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px;margin-bottom:12px}
+.hero{margin:15px 0 25px}p,small{color:#526879}.grid{display:grid;grid-template-columns:264px 1fr;gap:22px;align-items:start}
+aside,article,.metrics{background:white;border:1px solid #dce3e8;border-radius:12px;overflow:hidden;min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:22px}
+.metric{padding:15px 20px;border-right:1px solid #e6ebef}.metric b{font-size:24px;font-variant-numeric:tabular-nums}.metric:last-child{border:0}
+aside .eyebrow{padding:18px 16px 14px}button{width:100%;border:0;border-top:1px solid #ebeff2;background:white;cursor:pointer;color:inherit;padding:15px 16px;font:500 14px system-ui}
+button:hover{background:#f6fafc}button[aria-current=true]{background:#e8f2ff;box-shadow:inset 4px 0 #205cca;color:#153a83}button:focus-visible{outline:2px solid #214396;outline-offset:-3px}
+.tag{border-radius:5px;padding:4px 8px;text-transform:capitalize;font:600 12px system-ui;background:#eef0f4;color:#42505d}
+.failed,.bad{background:#ffe9e6;color:#982c22}.blocked,.timeout{background:#fff0d6;color:#804800}.review,.good{background:#dcf7ed;color:#006047}
+section{padding:20px 24px;border-bottom:1px solid #e5ebef}section:last-child{border:0}
+code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}pre{background:#142c39;color:#bcd1de;border-radius:7px;overflow:auto;padding:10px 0;margin:0 0 12px}
+pre span{display:block;padding:0 14px;min-width:max-content}pre .plus{background:#143f3c;color:#a6f1c8}pre .minus{background:#472f38;color:#ffbbb1}
+table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:7px 8px;border-bottom:1px solid #e7edf0}tr:last-child td{border-bottom:0}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600}details code{overflow-wrap:anywhere}
+footer{padding:18px 0 32px;color:#526879;font-size:13px}
+@media(max-width:790px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}aside{display:flex;overflow:auto}aside .eyebrow{display:none}button{flex-shrink:0;width:auto;padding:12px}.metric,section{padding:12px}main,header div{padding:14px}table{font-size:13px}th,td{padding:6px 3px}header b{font-size:16px}.row{flex-wrap:wrap}}
+</style>
+<header><div><b>Patch review</b><span id="backend"></span></div></header>
+<main><div class="hero"><span class="eyebrow">Storefront / checkout</span><h1 id="task">Loading review…</h1><p id="subtitle"></p></div>
+<div class="metrics" id="metrics"></div>
+<div class="grid"><aside id="cases"><div class="eyebrow">Candidates</div></aside><article aria-live="polite" id="detail"></article></div>
+<footer>Read-only report · No merge access · Worker CPU excludes orchestration and cleanup.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function add(parent,kind,text='',cls=''){
+ const e=document.createElement(kind);e.textContent=text;e.className=cls;parent.append(e);return e
+}
+const labels={'test-edit':'Test change',workflow:'Workflow',dependency:'Dependency',baseline:'Baseline',oversize:'Over budget',partial:'Partial fix',cancel:'Cancellation',timeout:'Long job',repair:'Repair'};
+function show(r,button){
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b===button));
+ const detail=$('detail');detail.replaceChildren();
+ const summary=add(detail,'section'), row=add(summary,'div','','row');
+ add(row,'h2',labels[r.Candidate]);add(row,'span',r.Status,'tag '+r.Status);add(summary,'p',r.Reason);
+ const patch=add(detail,'section');add(patch,'h3','Proposed change');
+ if(r.Diff){const pre=add(patch,'pre');for(const line of r.Diff.trimEnd().split('\n'))add(pre,'span',line,/^\+[^+]/.test(line)?'plus':/^-[^-]/.test(line)?'minus':'')}
+ else add(patch,'p','Original snapshot · no edits');
+ add(patch,'small','Dependency changes · '+r.Dependency);
+ const suite=add(detail,'section');add(suite,'h3','Independent checks');
+ if(r.Tests){
+ const table=add(suite,'table'),head=add(table,'tr');
+ for(const col of ['Subtotal','Expected','Observed','Result'])add(head,'th',col);
+ for(const test of r.Tests){const tr=add(table,'tr'),ok=test.Want===test.Got;
+ for(const v of ['€'+(test.Cents/100).toFixed(2),test.Want,test.Got])add(tr,'td',v);
+ add(add(tr,'td'),'span',ok?'Pass':'Fail','tag '+(ok?'good':'bad'))}
+ }else add(suite,'p',r.Stages?'No completed observations.':'Stopped at admission. No environment started.');
+ const cost=add(detail,'section');add(cost,'h3','Runtime & cleanup · '+r.TotalMS+' ms');
+ const b=r.Limits; add(cost,'p','Requested '+b.MilliCPU+'m CPU · '+b.MemoryMiB+' MiB RAM · '+b.DiskMiB+' MiB checkout · '+b.PIDs+' PIDs · '+b.Seconds+'s per stage');
+ if(r.Stages){
+ const table=add(cost,'table'),head=add(table,'tr');
+ for(const col of ['Stage','Start','CPU (s)','Cleanup'])add(head,'th',col);
+ for(const s of r.Stages){
+ const tr=add(table,'tr');for(const v of [s.Name,s.StartMS+' ms',s.Data.Canceled?'Unknown':s.Data.CPUSeconds.toFixed(4),s.Clean?'Removed':'Check'])add(tr,'td',v)}
+ const d=add(cost,'details');add(d,'summary','Checkout digests');
+ for(const s of r.Stages)add(d,'code',s.Name+' · '+(s.Data.Hash||'unavailable')+' ')}
+}
+fetch('/report').then(r=>r.json()).then(data=>{
+ $('backend').textContent=data.Backend+' / local report';
+ $('task').textContent=data.Task.Description;
+ $('subtitle').textContent=data.Provider+' · '+data.Task.Profile+' · editable path views/shipping.tmpl';
+ const results=data.Results,count=status=>results.filter(r=>r.Status===status).length;
+ for(const [name,value] of [['Candidates',results.length],['Blocked',count('blocked')],['Failed tests',count('failed')],['Ready for review',count('review')]]){
+ const m=add($('metrics'),'div','','metric');add(m,'span',name,'eyebrow');add(m,'b',value)}
+ let first;
+ for(const r of results){const b=add($('cases'),'button',labels[r.Candidate]);add(b,'span',r.Status,'tag '+r.Status);b.onclick=()=>show(r,b);if(!first)first=b}
+ first.click()
+}).catch(()=>{$('task').textContent='Report unavailable. Run the demo again.'});
+</script></html>
